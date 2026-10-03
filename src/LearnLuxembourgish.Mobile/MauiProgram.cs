@@ -71,6 +71,10 @@ public static class MauiProgram
         // sproochmaschinn.lu TTS client (called from the app, not the API server)
         builder.Services.AddHttpClient<ISproochmaschinnService, SproochmaschinnService>();
 
+        builder.Services.AddSingleton<IReferenceAudioCacheService, ReferenceAudioCacheService>();
+        builder.Services.AddSingleton<IReferenceAudioSourceService, DSproochmaschinnReferenceAudioSourceService>();
+        builder.Services.AddSingleton<IPronunciationComparisonService, PronunciationComparisonService>();
+
 #if DEBUG
         builder.Services.AddBlazorWebViewDeveloperTools();
         builder.Logging.AddDebug();

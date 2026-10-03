@@ -1,4 +1,12 @@
 {
   "ApiBaseUrl": "https://your-production-api.example.com",
-  "ApiBaseUrl.Android": "https://your-production-api.example.com"
+  "ApiBaseUrl.Android": "https://your-production-api.example.com",
+  "PronunciationComparison": {
+    "ReferenceAudioSource": "DSproochmaschinn",
+    "ReferenceCacheVersion": 1,
+    "MinRecordingDurationSeconds": 0.75,
+    "MaxRecordingDurationSeconds": 12.0,
+    "DtwTimingVariationPercent": 25.0,
+    "DisableDetailedWaveformComparison": true
+  }
 }

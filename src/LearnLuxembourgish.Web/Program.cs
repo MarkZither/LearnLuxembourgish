@@ -44,6 +44,10 @@ builder.Services.AddScoped<ApiClient>(sp =>
 // sproochmaschinn.lu TTS client (called from the web tier, not the API server)
 builder.Services.AddHttpClient<ISproochmaschinnService, SproochmaschinnService>();
 
+builder.Services.AddSingleton<IReferenceAudioCacheService, ReferenceAudioCacheService>();
+builder.Services.AddSingleton<IReferenceAudioSourceService, DSproochmaschinnReferenceAudioSourceService>();
+builder.Services.AddSingleton<IPronunciationComparisonService, PronunciationComparisonService>();
+
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
