@@ -1,0 +1,55 @@
+using LearnLuxembourgish.Shared.Models;
+using LearnLuxembourgish.Shared.Services;
+
+namespace LearnLuxembourgish.Tests;
+
+public class PronunciationComparisonScoringTests
+{
+    [Fact]
+    public void LocalPronunciationScoringService_ReturnsStrongScore_ForSimilarWaveforms()
+    {
+        var service = new LocalPronunciationScoringService();
+
+        var reference = GenerateTone(220d, 0.9d, 16000, 12000);
+        var learner = GenerateTone(210d, 0.95d, 16000, 13000);
+
+        var result = service.Score(reference, learner);
+
+        Assert.True(result.OverallScore >= 70d, $"Expected a high similarity score, but got {result.OverallScore}.");
+        Assert.True(result.IsValid);
+        Assert.True(result.ScoreBand is PronunciationScoreBand.Strong or PronunciationScoreBand.Medium);
+    }
+
+    [Fact]
+    public void LocalPronunciationScoringService_ReturnsLowScore_ForDifferentWaveforms()
+    {
+        var service = new LocalPronunciationScoringService();
+
+        var reference = GenerateTone(220d, 0.9d, 16000, 12000);
+        var learner = GenerateTone(440d, 0.9d, 16000, 1500);
+
+        var result = service.Score(reference, learner);
+
+        Assert.True(result.OverallScore < 55d, $"Expected a lower similarity score, but got {result.OverallScore}.");
+        Assert.False(result.IsValid);
+        Assert.True(result.ScoreBand is PronunciationScoreBand.Low or PronunciationScoreBand.VeryLow);
+    }
+
+    private static byte[] GenerateTone(double frequency, double durationSeconds, int sampleRate, short amplitude)
+    {
+        var sampleCount = (int)Math.Round(sampleRate * durationSeconds);
+        var samples = new short[sampleCount];
+
+        for (var index = 0; index < sampleCount; index++)
+        {
+            var time = index / (double)sampleRate;
+            var phase = 2d * Math.PI * frequency * time;
+            var sample = (short)(Math.Sin(phase) * amplitude);
+            samples[index] = sample;
+        }
+
+        var bytes = new byte[samples.Length * sizeof(short)];
+        Buffer.BlockCopy(samples, 0, bytes, 0, bytes.Length);
+        return bytes;
+    }
+}

@@ -24,6 +24,12 @@ public sealed class ReferenceAudioCacheService : IReferenceAudioCacheService
         return ValueTask.FromResult(key);
     }
 
+    public Task<byte[]?> GetAsync(string cacheKey, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(_cache.TryGetValue(cacheKey, out var audioData) ? audioData : null);
+    }
+
     public Task<bool> TryGetAsync(string cacheKey, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

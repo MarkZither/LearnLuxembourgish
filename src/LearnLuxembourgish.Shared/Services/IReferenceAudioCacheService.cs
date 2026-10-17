@@ -9,6 +9,10 @@ public interface IReferenceAudioCacheService
         string audioFormatVersion,
         CancellationToken cancellationToken = default);
 
+    Task<byte[]?> GetAsync(
+        string cacheKey,
+        CancellationToken cancellationToken = default);
+
     Task<bool> TryGetAsync(
         string cacheKey,
         CancellationToken cancellationToken = default);
