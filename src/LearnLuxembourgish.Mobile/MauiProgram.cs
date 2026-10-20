@@ -1,3 +1,4 @@
+using LearnLuxembourgish.Mobile.Services;
 using LearnLuxembourgish.Shared.Http;
 using LearnLuxembourgish.Shared.Services;
 using Microsoft.Extensions.Configuration;
@@ -71,9 +72,19 @@ public static class MauiProgram
         // sproochmaschinn.lu TTS client (called from the app, not the API server)
         builder.Services.AddHttpClient<ISproochmaschinnService, SproochmaschinnService>();
 
+        builder.Services.AddSingleton<AudioPreprocessingService>();
+        builder.Services.AddSingleton<LocalPronunciationScoringService>();
+        builder.Services.AddSingleton<ReferenceAudioPreparationService>();
+        builder.Services.AddSingleton<PronunciationRecordingValidationService>();
+        builder.Services.AddSingleton<MicrophonePermissionGuidanceService>();
+        builder.Services.AddSingleton<PronunciationComparisonOrchestrator>();
         builder.Services.AddSingleton<IReferenceAudioCacheService, ReferenceAudioCacheService>();
         builder.Services.AddSingleton<IReferenceAudioSourceService, DSproochmaschinnReferenceAudioSourceService>();
         builder.Services.AddSingleton<IPronunciationComparisonService, PronunciationComparisonService>();
+
+        builder.Services.AddSingleton<MobileRecordingCaptureService>();
+        builder.Services.AddSingleton<IRecordingCaptureService>(sp => sp.GetRequiredService<MobileRecordingCaptureService>());
+        builder.Services.AddSingleton<IMicrophonePermissionService>(sp => sp.GetRequiredService<MobileRecordingCaptureService>());
 
 #if DEBUG
         builder.Services.AddBlazorWebViewDeveloperTools();

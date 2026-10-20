@@ -9,6 +9,7 @@ public sealed class PronunciationComparisonOrchestrator
     private readonly AudioPreprocessingService _audioPreprocessingService;
     private readonly LocalPronunciationScoringService _localPronunciationScoringService;
     private readonly ReferenceAudioPreparationService _referenceAudioPreparationService;
+    private readonly PronunciationRecordingValidationService _pronunciationRecordingValidationService;
 
     public PronunciationComparisonOrchestrator(
         IReferenceAudioCacheService referenceAudioCacheService,
@@ -16,12 +17,30 @@ public sealed class PronunciationComparisonOrchestrator
         AudioPreprocessingService audioPreprocessingService,
         LocalPronunciationScoringService localPronunciationScoringService,
         ReferenceAudioPreparationService referenceAudioPreparationService)
+        : this(
+            referenceAudioCacheService,
+            referenceAudioSourceService,
+            audioPreprocessingService,
+            localPronunciationScoringService,
+            referenceAudioPreparationService,
+            new PronunciationRecordingValidationService())
+    {
+    }
+
+    public PronunciationComparisonOrchestrator(
+        IReferenceAudioCacheService referenceAudioCacheService,
+        IReferenceAudioSourceService referenceAudioSourceService,
+        AudioPreprocessingService audioPreprocessingService,
+        LocalPronunciationScoringService localPronunciationScoringService,
+        ReferenceAudioPreparationService referenceAudioPreparationService,
+        PronunciationRecordingValidationService pronunciationRecordingValidationService)
     {
         _referenceAudioCacheService = referenceAudioCacheService;
         _referenceAudioSourceService = referenceAudioSourceService;
         _audioPreprocessingService = audioPreprocessingService;
         _localPronunciationScoringService = localPronunciationScoringService;
         _referenceAudioPreparationService = referenceAudioPreparationService;
+        _pronunciationRecordingValidationService = pronunciationRecordingValidationService ?? throw new ArgumentNullException(nameof(pronunciationRecordingValidationService));
     }
 
     public event EventHandler<ComparisonProgress>? ProgressChanged;
@@ -47,7 +66,24 @@ public sealed class PronunciationComparisonOrchestrator
                 0,
                 "No recording was captured. Please try again.",
                 false,
-                "MissingAudio");
+                "MissingAudio",
+                PronunciationScoreBand.VeryLow,
+                false,
+                "No recording was captured. Please try again.");
+        }
+
+        var validationResult = _pronunciationRecordingValidationService.Validate(request.LearnerAudio, cancellationToken);
+        if (!validationResult.IsValid)
+        {
+            return new PronunciationComparisonOutcome(
+                request.PromptId,
+                0,
+                validationResult.GuidanceMessage,
+                false,
+                validationResult.ErrorCode,
+                PronunciationScoreBand.VeryLow,
+                false,
+                validationResult.GuidanceMessage);
         }
 
         cancellationToken.ThrowIfCancellationRequested();

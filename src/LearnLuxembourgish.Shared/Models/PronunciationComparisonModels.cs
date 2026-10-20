@@ -55,7 +55,8 @@ public sealed record PronunciationComparisonOutcome(
     bool IsValid,
     string? ErrorCode = null,
     PronunciationScoreBand ScoreBand = PronunciationScoreBand.VeryLow,
-    bool IsCancelled = false)
+    bool IsCancelled = false,
+    string? GuidanceMessage = null)
 {
     public string ScoreLabel => ScoreBand switch
     {
@@ -65,3 +66,8 @@ public sealed record PronunciationComparisonOutcome(
         _ => "Retry"
     };
 }
+
+public sealed record PronunciationRecordingValidationResult(
+    bool IsValid,
+    string? ErrorCode,
+    string GuidanceMessage);

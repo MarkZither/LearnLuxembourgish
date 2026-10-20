@@ -35,6 +35,47 @@ public class PronunciationComparisonScoringTests
         Assert.True(result.ScoreBand is PronunciationScoreBand.Low or PronunciationScoreBand.VeryLow);
     }
 
+    [Fact]
+    public void PronunciationRecordingValidationService_RejectsSilentRecording()
+    {
+        var service = new PronunciationRecordingValidationService();
+
+        using var recording = new MemoryStream(new byte[16000]);
+        var result = service.Validate(recording);
+
+        Assert.False(result.IsValid);
+        Assert.Equal("SilentRecording", result.ErrorCode);
+        Assert.Contains("speech", result.GuidanceMessage, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void PronunciationComparisonOrchestrator_RejectsShortRecordingBeforeScoring()
+    {
+        var orchestrator = new PronunciationComparisonOrchestrator(
+            new ReferenceAudioCacheService(),
+            new StubReferenceAudioSourceService(),
+            new AudioPreprocessingService(),
+            new LocalPronunciationScoringService(),
+            new ReferenceAudioPreparationService(new ReferenceAudioCacheService(), new StubReferenceAudioSourceService()));
+
+        using var learnerAudio = new MemoryStream(new byte[2000]);
+        var outcome = orchestrator.CompareAsync(new PronunciationComparisonRequest("prompt-1", "Hello", null, learnerAudio)).GetAwaiter().GetResult();
+
+        Assert.False(outcome.IsValid);
+        Assert.Equal("TooShort", outcome.ErrorCode);
+        Assert.Contains("short", outcome.Feedback, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private sealed class StubReferenceAudioSourceService : IReferenceAudioSourceService
+    {
+        public Task<(byte[] AudioData, string ContentType)?> GetReferenceAudioAsync(
+            string referenceId,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<(byte[] AudioData, string ContentType)?>(null);
+        }
+    }
+
     private static byte[] GenerateTone(double frequency, double durationSeconds, int sampleRate, short amplitude)
     {
         var sampleCount = (int)Math.Round(sampleRate * durationSeconds);

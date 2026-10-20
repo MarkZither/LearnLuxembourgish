@@ -11,32 +11,32 @@
 
 ## Phase 2: Foundational
 
-- [ ] Create blocking ADR for local scoring algorithm, normalization, acceptance thresholds, and cross-client semantic parity in docs/architecture/decisions/0006-pronunciation-local-scoring-strategy.md
-- [ ] Implement shared audio preprocessing primitives for trimming silence, level normalization, and sample-rate alignment in src/LearnLuxembourgish.Shared/Services/AudioPreprocessingService.cs
-- [ ] [P] Implement stable prompt-identity cache key and reference preparation metadata store in src/LearnLuxembourgish.Shared/Services/ReferenceAudioCacheService.cs
-- [ ] Implement shared comparison orchestration with cancellation support and responsive progress state hooks in src/LearnLuxembourgish.Shared/Services/PronunciationComparisonOrchestrator.cs
-- [ ] [P] Implement platform-specific recording capture and microphone permission adapters for Mobile and Web in src/LearnLuxembourgish.Mobile/Services/MobileRecordingCaptureService.cs and src/LearnLuxembourgish.Web/Services/WebRecordingCaptureService.cs
-- [ ] [P] Implement D'Sproochmaschinn reference provider adapter behind the shared reference source abstraction in src/LearnLuxembourgish.Shared/Services/DSproochmaschinnReferenceAudioSourceService.cs
+- [x] Create blocking ADR for local scoring algorithm, normalization, acceptance thresholds, and cross-client semantic parity in docs/architecture/decisions/0006-pronunciation-local-scoring-strategy.md
+- [x] Implement shared audio preprocessing primitives for trimming silence, level normalization, and sample-rate alignment in src/LearnLuxembourgish.Shared/Services/AudioPreprocessingService.cs
+- [x] [P] Implement stable prompt-identity cache key and reference preparation metadata store in src/LearnLuxembourgish.Shared/Services/ReferenceAudioCacheService.cs
+- [x] Implement shared comparison orchestration with cancellation support and responsive progress state hooks in src/LearnLuxembourgish.Shared/Services/PronunciationComparisonOrchestrator.cs
+- [x] [P] Implement platform-specific recording capture and microphone permission adapters for Mobile and Web in src/LearnLuxembourgish.Mobile/Services/MobileRecordingCaptureService.cs and src/LearnLuxembourgish.Web/Services/WebRecordingCaptureService.cs
+- [x] [P] Implement D'Sproochmaschinn reference provider adapter behind the shared reference source abstraction in src/LearnLuxembourgish.Shared/Services/DSproochmaschinnReferenceAudioSourceService.cs
 
 ## Phase 3: User Story 1 (P1) - Compare My Pronunciation
 
 ### Models
-- [ ] Add valid comparison result models with score band mapping and advisory feedback text in src/LearnLuxembourgish.Shared/Models/PronunciationComparisonModels.cs
+- [x] Add valid comparison result models with score band mapping and advisory feedback text in src/LearnLuxembourgish.Shared/Models/PronunciationComparisonModels.cs
 
 ### Services
-- [ ] Implement local similarity scoring tolerant to moderate speed and pitch variation in src/LearnLuxembourgish.Shared/Services/LocalPronunciationScoringService.cs
-- [ ] [P] Implement reference audio preparation and cache lookup flow by prompt identity in src/LearnLuxembourgish.Shared/Services/ReferenceAudioPreparationService.cs
+- [x] Implement local similarity scoring tolerant to moderate speed and pitch variation in src/LearnLuxembourgish.Shared/Services/LocalPronunciationScoringService.cs
+- [x] [P] Implement reference audio preparation and cache lookup flow by prompt identity in src/LearnLuxembourgish.Shared/Services/ReferenceAudioPreparationService.cs
 
 ### Endpoints
-- [ ] Create shared pronunciation comparison UI flow with record, submit, and cancel actions in src/LearnLuxembourgish.Shared/Components/Pages/PronunciationComparison.razor
-- [ ] Add Mobile route host for pronunciation comparison page in src/LearnLuxembourgish.Mobile/Components/Pages/PronunciationComparisonPage.razor
-- [ ] Add Web route host for pronunciation comparison page in src/LearnLuxembourgish.Web/Components/Pages/PronunciationComparisonPage.razor
+- [x] Create shared pronunciation comparison UI flow with record, submit, and cancel actions in src/LearnLuxembourgish.Shared/Components/Pages/PronunciationComparison.razor
+- [x] Add Mobile route host for pronunciation comparison page in src/LearnLuxembourgish.Mobile/Components/Pages/PronunciationComparisonPage.razor
+- [x] Add Web route host for pronunciation comparison page in src/LearnLuxembourgish.Web/Components/Pages/PronunciationComparisonPage.razor
 
 ### Integration
-- [ ] Add navigation links to pronunciation comparison in Mobile layout and landing page in src/LearnLuxembourgish.Mobile/Components/Layout/NavMenu.razor and src/LearnLuxembourgish.Mobile/Components/Pages/Home.razor
-- [ ] Add navigation links to pronunciation comparison in Web layout and landing page in src/LearnLuxembourgish.Web/Components/Layout/NavMenu.razor and src/LearnLuxembourgish.Web/Components/Pages/Home.razor
-- [ ] Integrate shared UI calls to local comparison orchestrator with responsive progress updates in src/LearnLuxembourgish.Shared/Components/Pages/PronunciationComparison.razor and src/LearnLuxembourgish.Shared/Services/PronunciationComparisonOrchestrator.cs
-- [ ] Register D'Sproochmaschinn as the default reference source implementation in src/LearnLuxembourgish.Mobile/MauiProgram.cs and src/LearnLuxembourgish.Web/Program.cs
+- [x] Add navigation links to pronunciation comparison in Mobile layout and landing page in src/LearnLuxembourgish.Mobile/Components/Layout/NavMenu.razor and src/LearnLuxembourgish.Mobile/Components/Pages/Home.razor
+- [x] Add navigation links to pronunciation comparison in Web layout and landing page in src/LearnLuxembourgish.Web/Components/Layout/NavMenu.razor and src/LearnLuxembourgish.Web/Components/Pages/Home.razor
+- [x] Integrate shared UI calls to local comparison orchestrator with responsive progress updates in src/LearnLuxembourgish.Shared/Components/Pages/PronunciationComparison.razor and src/LearnLuxembourgish.Shared/Services/PronunciationComparisonOrchestrator.cs
+- [x] Register D'Sproochmaschinn as the default reference source implementation in src/LearnLuxembourgish.Mobile/MauiProgram.cs and src/LearnLuxembourgish.Web/Program.cs
 
 ## Phase 4: User Story 2 (P2) - Handle Invalid Recordings Safely
 

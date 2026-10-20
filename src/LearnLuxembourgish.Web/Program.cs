@@ -1,5 +1,6 @@
 using LearnLuxembourgish.Web;
 using LearnLuxembourgish.Web.Components;
+using LearnLuxembourgish.Web.Services;
 using LearnLuxembourgish.Shared.Services;
 using LearnLuxembourgish.Shared.Http;
 using Microsoft.Extensions.Logging;
@@ -19,7 +20,7 @@ builder.Services.AddMudServices();
 builder.Services.AddCascadingAuthenticationState();
 
 // Register server-side token storage (scoped = per Blazor circuit/SignalR connection)
-builder.Services.AddScoped<TokenProvider>();
+builder.Services.AddScoped<LearnLuxembourgish.Shared.Services.TokenProvider>();
 
 // Per-circuit user settings (grammar provider, Mistral API key from UI)
 builder.Services.AddScoped<LearnLuxembourgish.Shared.Services.UserSettingsService>();
@@ -36,7 +37,7 @@ builder.Services.AddHttpClient("api", client =>
 builder.Services.AddScoped<ApiClient>(sp =>
 {
     var httpClient = sp.GetRequiredService<IHttpClientFactory>().CreateClient("api");
-    var tokenProvider = sp.GetRequiredService<TokenProvider>();
+    var tokenProvider = sp.GetRequiredService<LearnLuxembourgish.Shared.Services.TokenProvider>();
     var logger = sp.GetRequiredService<ILogger<ApiClient>>();
     return new ApiClient(httpClient, tokenProvider, logger);
 });
@@ -44,9 +45,19 @@ builder.Services.AddScoped<ApiClient>(sp =>
 // sproochmaschinn.lu TTS client (called from the web tier, not the API server)
 builder.Services.AddHttpClient<ISproochmaschinnService, SproochmaschinnService>();
 
+builder.Services.AddSingleton<AudioPreprocessingService>();
+builder.Services.AddSingleton<LocalPronunciationScoringService>();
+builder.Services.AddSingleton<ReferenceAudioPreparationService>();
+builder.Services.AddSingleton<PronunciationRecordingValidationService>();
+builder.Services.AddSingleton<MicrophonePermissionGuidanceService>();
+builder.Services.AddSingleton<PronunciationComparisonOrchestrator>();
 builder.Services.AddSingleton<IReferenceAudioCacheService, ReferenceAudioCacheService>();
 builder.Services.AddSingleton<IReferenceAudioSourceService, DSproochmaschinnReferenceAudioSourceService>();
 builder.Services.AddSingleton<IPronunciationComparisonService, PronunciationComparisonService>();
+
+builder.Services.AddSingleton<WebRecordingCaptureService>();
+builder.Services.AddSingleton<IRecordingCaptureService>(sp => sp.GetRequiredService<WebRecordingCaptureService>());
+builder.Services.AddSingleton<IMicrophonePermissionService>(sp => sp.GetRequiredService<WebRecordingCaptureService>());
 
 var app = builder.Build();
 
