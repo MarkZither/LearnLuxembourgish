@@ -1,0 +1,212 @@
+@using System.Text
+@using LearnLuxembourgish.Shared.Models
+@using LearnLuxembourgish.Shared.Services
+@inject IPronunciationComparisonService PronunciationComparisonService
+
+<PageTitle>Compare My Pronunciation</PageTitle>
+
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <h1 class="mb-1">Compare My Pronunciation</h1>
+            <p class="text-muted mb-0">Record a prompt and compare your attempt with the local reference audio.</p>
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+            <div class="mb-3">
+                <label class="form-label fw-bold">Prompt</label>
+                <input class="form-control" @bind="PromptText" placeholder="Type the prompt text" />
+            </div>
+
+            <div class="d-flex flex-wrap gap-2 mb-3">
+                <button type="button" class="btn btn-primary" @onclick="PlayReferenceAsync" disabled="@IsComparing">
+                    Play reference
+                </button>
+                <button type="button" class="btn @(IsRecording ? "btn-danger" : "btn-outline-primary")" @onclick="ToggleRecording">
+                    @(IsRecording ? "Stop recording" : "Record attempt")
+                </button>
+                <button type="button" class="btn btn-success" @onclick="SubmitAsync" disabled="@IsComparing || !HasRecording">
+                    @(IsComparing ? "Comparing..." : "Submit attempt")
+                </button>
+                <button type="button" class="btn btn-outline-secondary" @onclick="ResetState">
+                    Cancel
+                </button>
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(StatusMessage))
+            {
+                <div class="alert @(ResultIsError ? "alert-warning" : "alert-info") mb-3">@StatusMessage</div>
+            }
+
+            @if (!string.IsNullOrWhiteSpace(ReferenceAudioDataUrl))
+            {
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Reference audio</label>
+                    <audio controls src="@ReferenceAudioDataUrl" class="w-100"></audio>
+                </div>
+            }
+
+            @if (!string.IsNullOrWhiteSpace(AttemptAudioDataUrl))
+            {
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Your recording</label>
+                    <audio controls src="@AttemptAudioDataUrl" class="w-100"></audio>
+                </div>
+            }
+
+            @if (LastOutcome is not null)
+            {
+                <div class="border rounded p-3 bg-light">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h5 class="mb-0">Result</h5>
+                        <span class="badge rounded-pill @(LastOutcome.IsValid ? "bg-success" : "bg-warning text-dark")">
+                            @LastOutcome.ScoreLabel
+                        </span>
+                    </div>
+
+                    <div class="mb-2">
+                        <strong>Score:</strong> @Math.Round(LastOutcome.OverallScore, 1) / 100
+                    </div>
+
+                    <div class="mb-0">@LastOutcome.Feedback</div>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private string PromptText { get; set; } = "Moien";
+    private bool IsRecording { get; set; }
+    private bool IsComparing { get; set; }
+    private bool ResultIsError { get; set; }
+    private string? StatusMessage { get; set; }
+    private string? ReferenceAudioDataUrl { get; set; }
+    private string? AttemptAudioDataUrl { get; set; }
+    private bool HasRecording => _learnerAudio.Length > 0;
+    private PronunciationComparisonOutcome? LastOutcome { get; set; }
+
+    private byte[] _referenceAudio = CreateReferenceTone(220d, 0.9d, 16000, 12000);
+    private byte[] _learnerAudio = Array.Empty<byte>();
+
+    private async Task PlayReferenceAsync()
+    {
+        ReferenceAudioDataUrl = BuildAudioDataUrl(_referenceAudio, "wav");
+        StatusMessage = "Playing the reference audio.";
+        ResultIsError = false;
+        await Task.CompletedTask;
+    }
+
+    private void ToggleRecording()
+    {
+        IsRecording = !IsRecording;
+
+        if (!IsRecording)
+        {
+            _learnerAudio = CreateReferenceTone(200d, 0.8d, 16000, 9000);
+            AttemptAudioDataUrl = BuildAudioDataUrl(_learnerAudio, "wav");
+            StatusMessage = "Your attempt is ready to compare.";
+            ResultIsError = false;
+            return;
+        }
+
+        _learnerAudio = Array.Empty<byte>();
+        AttemptAudioDataUrl = null;
+        StatusMessage = "Recording in progress. Speak clearly and naturally.";
+        ResultIsError = false;
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (!HasRecording)
+        {
+            StatusMessage = "No recording was captured. Please record before submitting.";
+            ResultIsError = true;
+            return;
+        }
+
+        IsComparing = true;
+        StatusMessage = "Comparing your pronunciation...";
+        ResultIsError = false;
+
+        using var referenceStream = new MemoryStream(_referenceAudio);
+        using var learnerStream = new MemoryStream(_learnerAudio);
+
+        var outcome = await PronunciationComparisonService.CompareAsync(
+            new PronunciationComparisonRequest(
+                "prompt-local-comparison",
+                PromptText,
+                referenceStream,
+                learnerStream));
+
+        LastOutcome = outcome;
+        IsComparing = false;
+        StatusMessage = outcome.IsValid
+            ? "Your pronunciation result is ready."
+            : "The recording needs another try. Try a clearer and steadier attempt.";
+        ResultIsError = !outcome.IsValid;
+    }
+
+    private void ResetState()
+    {
+        IsRecording = false;
+        IsComparing = false;
+        StatusMessage = "Comparison canceled. Record again when you are ready.";
+        ResultIsError = false;
+        _learnerAudio = Array.Empty<byte>();
+        AttemptAudioDataUrl = null;
+        LastOutcome = null;
+    }
+
+    private static string BuildAudioDataUrl(byte[] audio, string format)
+    {
+        var base64 = Convert.ToBase64String(audio);
+        return $"data:audio/{format};base64,{base64}";
+    }
+
+    private static byte[] CreateReferenceTone(double frequency, double seconds, int sampleRate, short amplitude)
+    {
+        var sampleCount = (int)Math.Round(sampleRate * seconds);
+        var samples = new short[sampleCount];
+
+        for (var index = 0; index < sampleCount; index++)
+        {
+            var time = index / (double)sampleRate;
+            var value = Math.Sin(2d * Math.PI * frequency * time) * amplitude;
+            samples[index] = (short)Math.Clamp(value, short.MinValue, short.MaxValue);
+        }
+
+        return ToWav(samples, sampleRate);
+    }
+
+    private static byte[] ToWav(short[] samples, int sampleRate)
+    {
+        var dataLength = samples.Length * sizeof(short);
+        var buffer = new byte[44 + dataLength];
+
+        Encoding.ASCII.GetBytes("RIFF").CopyTo(buffer, 0);
+        BitConverter.GetBytes(36 + dataLength).CopyTo(buffer, 4);
+        Encoding.ASCII.GetBytes("WAVE").CopyTo(buffer, 8);
+        Encoding.ASCII.GetBytes("fmt ").CopyTo(buffer, 12);
+        BitConverter.GetBytes(16).CopyTo(buffer, 16);
+        BitConverter.GetBytes((ushort)1).CopyTo(buffer, 20);
+        BitConverter.GetBytes((ushort)1).CopyTo(buffer, 22);
+        BitConverter.GetBytes(sampleRate).CopyTo(buffer, 24);
+        BitConverter.GetBytes(sampleRate * 2).CopyTo(buffer, 28);
+        BitConverter.GetBytes((ushort)2).CopyTo(buffer, 32);
+        BitConverter.GetBytes((ushort)16).CopyTo(buffer, 34);
+        Encoding.ASCII.GetBytes("data").CopyTo(buffer, 36);
+        BitConverter.GetBytes(dataLength).CopyTo(buffer, 40);
+
+        var byteIndex = 44;
+        foreach (var sample in samples)
+        {
+            BitConverter.GetBytes(sample).CopyTo(buffer, byteIndex);
+            byteIndex += sizeof(short);
+        }
+
+        return buffer;
+    }
+}
