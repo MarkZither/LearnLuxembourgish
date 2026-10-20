@@ -10,6 +10,8 @@ public sealed class PronunciationComparisonOrchestrator
     private readonly LocalPronunciationScoringService _localPronunciationScoringService;
     private readonly ReferenceAudioPreparationService _referenceAudioPreparationService;
     private readonly PronunciationRecordingValidationService _pronunciationRecordingValidationService;
+    private readonly PronunciationSemanticPolicyService _pronunciationSemanticPolicyService;
+    private readonly PronunciationComparisonInputNormalizationService _pronunciationComparisonInputNormalizationService;
 
     public PronunciationComparisonOrchestrator(
         IReferenceAudioCacheService referenceAudioCacheService,
@@ -23,7 +25,9 @@ public sealed class PronunciationComparisonOrchestrator
             audioPreprocessingService,
             localPronunciationScoringService,
             referenceAudioPreparationService,
-            new PronunciationRecordingValidationService())
+            new PronunciationRecordingValidationService(),
+            new PronunciationSemanticPolicyService(),
+            new PronunciationComparisonInputNormalizationService())
     {
     }
 
@@ -34,6 +38,27 @@ public sealed class PronunciationComparisonOrchestrator
         LocalPronunciationScoringService localPronunciationScoringService,
         ReferenceAudioPreparationService referenceAudioPreparationService,
         PronunciationRecordingValidationService pronunciationRecordingValidationService)
+        : this(
+            referenceAudioCacheService,
+            referenceAudioSourceService,
+            audioPreprocessingService,
+            localPronunciationScoringService,
+            referenceAudioPreparationService,
+            pronunciationRecordingValidationService,
+            new PronunciationSemanticPolicyService(),
+            new PronunciationComparisonInputNormalizationService())
+    {
+    }
+
+    public PronunciationComparisonOrchestrator(
+        IReferenceAudioCacheService referenceAudioCacheService,
+        IReferenceAudioSourceService referenceAudioSourceService,
+        AudioPreprocessingService audioPreprocessingService,
+        LocalPronunciationScoringService localPronunciationScoringService,
+        ReferenceAudioPreparationService referenceAudioPreparationService,
+        PronunciationRecordingValidationService pronunciationRecordingValidationService,
+        PronunciationSemanticPolicyService pronunciationSemanticPolicyService,
+        PronunciationComparisonInputNormalizationService pronunciationComparisonInputNormalizationService)
     {
         _referenceAudioCacheService = referenceAudioCacheService;
         _referenceAudioSourceService = referenceAudioSourceService;
@@ -41,6 +66,8 @@ public sealed class PronunciationComparisonOrchestrator
         _localPronunciationScoringService = localPronunciationScoringService;
         _referenceAudioPreparationService = referenceAudioPreparationService;
         _pronunciationRecordingValidationService = pronunciationRecordingValidationService ?? throw new ArgumentNullException(nameof(pronunciationRecordingValidationService));
+        _pronunciationSemanticPolicyService = pronunciationSemanticPolicyService ?? throw new ArgumentNullException(nameof(pronunciationSemanticPolicyService));
+        _pronunciationComparisonInputNormalizationService = pronunciationComparisonInputNormalizationService ?? throw new ArgumentNullException(nameof(pronunciationComparisonInputNormalizationService));
     }
 
     public event EventHandler<ComparisonProgress>? ProgressChanged;
@@ -49,77 +76,102 @@ public sealed class PronunciationComparisonOrchestrator
         PronunciationComparisonRequest request,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(request.PromptId))
+        var normalizedRequest = _pronunciationComparisonInputNormalizationService.Normalize(request, "Shared");
+
+        if (string.IsNullOrWhiteSpace(normalizedRequest.PromptId))
         {
+            var semantic = _pronunciationSemanticPolicyService.Classify(0d, false, PronunciationScoreBand.VeryLow, "InvalidPrompt");
             return new PronunciationComparisonOutcome(
-                request.PromptId,
+                normalizedRequest.PromptId,
                 0,
                 "The prompt is missing. Please choose a valid exercise.",
                 false,
-                "InvalidPrompt");
+                "InvalidPrompt",
+                PronunciationScoreBand.VeryLow,
+                false,
+                semantic.GuidanceMessage);
         }
 
-        if (request.LearnerAudio is null)
+        if (normalizedRequest.LearnerAudio is null)
         {
+            var semantic = _pronunciationSemanticPolicyService.Classify(0d, false, PronunciationScoreBand.VeryLow, "MissingAudio");
             return new PronunciationComparisonOutcome(
-                request.PromptId,
+                normalizedRequest.PromptId,
                 0,
                 "No recording was captured. Please try again.",
                 false,
                 "MissingAudio",
                 PronunciationScoreBand.VeryLow,
                 false,
-                "No recording was captured. Please try again.");
+                semantic.GuidanceMessage);
         }
 
-        var validationResult = _pronunciationRecordingValidationService.Validate(request.LearnerAudio, cancellationToken);
+        var validationResult = _pronunciationRecordingValidationService.Validate(normalizedRequest.LearnerAudio, cancellationToken);
         if (!validationResult.IsValid)
         {
+            var semantic = _pronunciationSemanticPolicyService.Classify(0d, false, PronunciationScoreBand.VeryLow, validationResult.ErrorCode);
             return new PronunciationComparisonOutcome(
-                request.PromptId,
+                normalizedRequest.PromptId,
                 0,
                 validationResult.GuidanceMessage,
                 false,
                 validationResult.ErrorCode,
                 PronunciationScoreBand.VeryLow,
                 false,
-                validationResult.GuidanceMessage);
+                semantic.GuidanceMessage);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
         ProgressChanged?.Invoke(this, new ComparisonProgress("Preparing reference", 15d, "Loading the prompt reference audio."));
 
-        var referenceBytes = await PrepareReferenceAudioAsync(request, cancellationToken);
+        var normalizedRequestForReference = new PronunciationComparisonRequest(
+            normalizedRequest.PromptId,
+            normalizedRequest.PromptText,
+            normalizedRequest.ReferenceAudio,
+            normalizedRequest.LearnerAudio);
+
+        var referenceBytes = await PrepareReferenceAudioAsync(normalizedRequestForReference, cancellationToken);
         if (referenceBytes.Length == 0)
         {
+            var semantic = _pronunciationSemanticPolicyService.Classify(0d, false, PronunciationScoreBand.VeryLow, "ReferenceUnavailable");
             return new PronunciationComparisonOutcome(
-                request.PromptId,
+                normalizedRequest.PromptId,
                 0,
                 "The reference audio is not available right now. Please try again.",
                 false,
-                "ReferenceUnavailable");
+                "ReferenceUnavailable",
+                PronunciationScoreBand.VeryLow,
+                false,
+                semantic.GuidanceMessage);
         }
 
         ProgressChanged?.Invoke(this, new ComparisonProgress("Preprocessing audio", 55d, "Normalizing the learner and reference signals."));
 
         using var referenceStream = new MemoryStream(referenceBytes);
-        using var learnerStream = request.LearnerAudio;
+        using var learnerStream = normalizedRequest.LearnerAudio;
 
         var referencePreprocessed = _audioPreprocessingService.Preprocess(referenceStream, cancellationToken);
         var learnerPreprocessed = _audioPreprocessingService.Preprocess(learnerStream, cancellationToken);
 
         var scoreResult = _localPronunciationScoringService.Score(referencePreprocessed.ProcessedAudio, learnerPreprocessed.ProcessedAudio);
         var valid = scoreResult.IsValid;
+        var semanticOutcome = _pronunciationSemanticPolicyService.Classify(
+            scoreResult.OverallScore,
+            scoreResult.IsValid,
+            scoreResult.ScoreBand,
+            valid ? null : "InsufficientAudio");
 
-        ProgressChanged?.Invoke(this, new ComparisonProgress("Scoring attempt", 90d, valid ? "Your pronunciation is being assessed." : "The recording needs a retry."));
+        ProgressChanged?.Invoke(this, new ComparisonProgress("Scoring attempt", 90d, semanticOutcome.ValidityState == PronunciationValidityState.Valid ? "Your pronunciation is being assessed." : "The recording needs a retry."));
 
         return new PronunciationComparisonOutcome(
-            request.PromptId,
+            normalizedRequest.PromptId,
             Math.Clamp(scoreResult.OverallScore, 0d, 100d),
             scoreResult.Feedback,
             valid,
             valid ? null : "InsufficientAudio",
-            scoreResult.ScoreBand);
+            scoreResult.ScoreBand,
+            false,
+            semanticOutcome.GuidanceMessage);
     }
 
     private async Task<byte[]> PrepareReferenceAudioAsync(

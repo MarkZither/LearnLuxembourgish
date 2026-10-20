@@ -41,12 +41,12 @@
 ## Phase 4: User Story 2 (P2) - Handle Invalid Recordings Safely
 
 ### Models
-- [ ] Extend comparison models with invalid recording reason codes and learner guidance message fields in src/LearnLuxembourgish.Shared/Models/PronunciationComparisonModels.cs
+- [x] Extend comparison models with invalid recording reason codes and learner guidance message fields in src/LearnLuxembourgish.Shared/Models/PronunciationComparisonModels.cs
 
 ### Services
-- [ ] Implement recording validation rules for silence, minimum duration, and clipping detection in src/LearnLuxembourgish.Shared/Services/PronunciationRecordingValidationService.cs
-- [ ] [P] Implement guardrails to block score computation when validation fails and return invalid outcomes only in src/LearnLuxembourgish.Shared/Services/PronunciationComparisonOrchestrator.cs
-- [ ] [P] Implement microphone permission state mapping and learner guidance messages for unavailable permission states in src/LearnLuxembourgish.Shared/Services/MicrophonePermissionGuidanceService.cs
+- [x] Implement recording validation rules for silence, minimum duration, and clipping detection in src/LearnLuxembourgish.Shared/Services/PronunciationRecordingValidationService.cs
+- [x] [P] Implement guardrails to block score computation when validation fails and return invalid outcomes only in src/LearnLuxembourgish.Shared/Services/PronunciationComparisonOrchestrator.cs
+- [x] [P] Implement microphone permission state mapping and learner guidance messages for unavailable permission states in src/LearnLuxembourgish.Shared/Services/MicrophonePermissionGuidanceService.cs
 
 ### Endpoints
 - [ ] Add invalid recording feedback states and retry prompts to the shared pronunciation comparison UI in src/LearnLuxembourgish.Shared/Components/Pages/PronunciationComparison.razor
@@ -54,25 +54,25 @@
 - [ ] Add explicit Mobile and Web microphone permission guidance views when recording cannot start in src/LearnLuxembourgish.Mobile/Components/Pages/PronunciationComparisonPage.razor and src/LearnLuxembourgish.Web/Components/Pages/PronunciationComparisonPage.razor
 
 ### Integration
-- [ ] Integrate validation service into record-to-compare pipeline before scoring execution in src/LearnLuxembourgish.Shared/Services/PronunciationComparisonOrchestrator.cs
-- [ ] Wire client-specific permission adapters into dependency injection for Mobile and Web in src/LearnLuxembourgish.Mobile/MauiProgram.cs and src/LearnLuxembourgish.Web/Program.cs
+- [x] Integrate validation service into record-to-compare pipeline before scoring execution in src/LearnLuxembourgish.Shared/Services/PronunciationComparisonOrchestrator.cs
+- [x] Wire client-specific permission adapters into dependency injection for Mobile and Web in src/LearnLuxembourgish.Mobile/MauiProgram.cs and src/LearnLuxembourgish.Web/Program.cs
 
 ## Phase 5: User Story 4 (P2) - Preserve Cross-Client Result Semantics
 
 ### Models
-- [ ] Add canonical validity and feedback-band semantic models shared by both clients in src/LearnLuxembourgish.Shared/Models/PronunciationComparisonModels.cs
+- [x] Add canonical validity and feedback-band semantic models shared by both clients in src/LearnLuxembourgish.Shared/Models/PronunciationComparisonModels.cs
 
 ### Services
-- [ ] Implement shared semantic mapping policy for validity classification and score band interpretation in src/LearnLuxembourgish.Shared/Services/PronunciationSemanticPolicyService.cs
-- [ ] [P] Implement client context normalization for Mobile and Web comparison inputs prior to scoring in src/LearnLuxembourgish.Shared/Services/PronunciationComparisonInputNormalizationService.cs
+- [x] Implement shared semantic mapping policy for validity classification and score band interpretation in src/LearnLuxembourgish.Shared/Services/PronunciationSemanticPolicyService.cs
+- [x] [P] Implement client context normalization for Mobile and Web comparison inputs prior to scoring in src/LearnLuxembourgish.Shared/Services/PronunciationComparisonInputNormalizationService.cs
 
 ### Endpoints
-- [ ] Apply the same validity and feedback-band rendering rules in the shared comparison UI for both host clients in src/LearnLuxembourgish.Shared/Components/Pages/PronunciationComparison.razor
-- [ ] Surface consistent semantic labels in Mobile and Web route hosts in src/LearnLuxembourgish.Mobile/Components/Pages/PronunciationComparisonPage.razor and src/LearnLuxembourgish.Web/Components/Pages/PronunciationComparisonPage.razor
+- [x] Apply the same validity and feedback-band rendering rules in the shared comparison UI for both host clients in src/LearnLuxembourgish.Shared/Components/Pages/PronunciationComparison.razor
+- [x] Surface consistent semantic labels in Mobile and Web route hosts in src/LearnLuxembourgish.Mobile/Components/Pages/PronunciationComparisonPage.razor and src/LearnLuxembourgish.Web/Components/Pages/PronunciationComparisonPage.razor
 
 ### Integration
-- [ ] Enforce shared semantic policy in orchestration so both clients use one classification path in src/LearnLuxembourgish.Shared/Services/PronunciationComparisonOrchestrator.cs
-- [ ] Register shared semantic policy and normalization services for both clients in src/LearnLuxembourgish.Mobile/MauiProgram.cs and src/LearnLuxembourgish.Web/Program.cs
+- [x] Enforce shared semantic policy in orchestration so both clients use one classification path in src/LearnLuxembourgish.Shared/Services/PronunciationComparisonOrchestrator.cs
+- [x] Register shared semantic policy and normalization services for both clients in src/LearnLuxembourgish.Mobile/MauiProgram.cs and src/LearnLuxembourgish.Web/Program.cs
 
 ## Phase 6: User Story 3 (P3) - Retry and Replay for Improvement
 

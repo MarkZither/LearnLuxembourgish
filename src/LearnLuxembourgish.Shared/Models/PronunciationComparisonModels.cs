@@ -1,3 +1,5 @@
+using LearnLuxembourgish.Shared.Services;
+
 namespace LearnLuxembourgish.Shared.Models;
 
 public sealed class PronunciationComparisonOptions
@@ -31,6 +33,28 @@ public enum PronunciationScoreBand
     VeryLow = 1
 }
 
+public enum PronunciationValidityState
+{
+    Valid = 0,
+    Invalid = 1,
+    Cancelled = 2
+}
+
+public enum PronunciationFeedbackBand
+{
+    Strong = 4,
+    Good = 3,
+    Developing = 2,
+    Unusable = 1
+}
+
+public sealed record PronunciationSemanticClassification(
+    PronunciationValidityState ValidityState,
+    PronunciationFeedbackBand FeedbackBand,
+    bool ShouldRenderScore,
+    string SemanticLabel,
+    string GuidanceMessage);
+
 public static class PronunciationFeedbackCatalog
 {
     public static string GetFeedbackText(PronunciationScoreBand band) => band switch
@@ -58,11 +82,19 @@ public sealed record PronunciationComparisonOutcome(
     bool IsCancelled = false,
     string? GuidanceMessage = null)
 {
-    public string ScoreLabel => ScoreBand switch
+    private PronunciationSemanticClassification SemanticClassification =>
+        new PronunciationSemanticPolicyService().Classify(OverallScore, IsValid, ScoreBand, ErrorCode, IsCancelled);
+
+    public PronunciationValidityState ValidityState => SemanticClassification.ValidityState;
+    public PronunciationFeedbackBand FeedbackBand => SemanticClassification.FeedbackBand;
+    public bool ShouldRenderScore => SemanticClassification.ShouldRenderScore;
+    public string SemanticLabel => SemanticClassification.SemanticLabel;
+
+    public string ScoreLabel => FeedbackBand switch
     {
-        PronunciationScoreBand.Strong => "Strong",
-        PronunciationScoreBand.Medium => "Good",
-        PronunciationScoreBand.Low => "Needs work",
+        PronunciationFeedbackBand.Strong => "Strong",
+        PronunciationFeedbackBand.Good => "Good",
+        PronunciationFeedbackBand.Developing => "Needs work",
         _ => "Retry"
     };
 }

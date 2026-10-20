@@ -61,16 +61,28 @@
                 <div class="border rounded p-3 bg-light">
                     <div class="d-flex justify-content-between align-items-center mb-2">
                         <h5 class="mb-0">Result</h5>
-                        <span class="badge rounded-pill @(LastOutcome.IsValid ? "bg-success" : "bg-warning text-dark")">
+                        <span class="badge rounded-pill @(LastOutcome.ValidityState == PronunciationValidityState.Valid ? "bg-success" : "bg-warning text-dark")">
                             @LastOutcome.ScoreLabel
                         </span>
                     </div>
 
                     <div class="mb-2">
-                        <strong>Score:</strong> @Math.Round(LastOutcome.OverallScore, 1) / 100
+                        <strong>Validity:</strong> @LastOutcome.ValidityState
+                        <span class="text-muted ms-2">(@LastOutcome.FeedbackBand)</span>
                     </div>
 
-                    <div class="mb-0">@LastOutcome.Feedback</div>
+                    @if (LastOutcome.ShouldRenderScore)
+                    {
+                        <div class="mb-2">
+                            <strong>Score:</strong> @Math.Round(LastOutcome.OverallScore, 1) / 100
+                        </div>
+
+                        <div class="mb-0">@LastOutcome.Feedback</div>
+                    }
+                    else
+                    {
+                        <div class="mb-0">@LastOutcome.Feedback</div>
+                    }
                 </div>
             }
         </div>

@@ -66,6 +66,23 @@ public class PronunciationComparisonScoringTests
         Assert.Contains("short", outcome.Feedback, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public void PronunciationSemanticPolicyService_UsesConsistentCrossClientSemantics()
+    {
+        var service = new PronunciationSemanticPolicyService();
+
+        var validOutcome = service.Classify(86d, true, PronunciationScoreBand.Strong);
+        var invalidOutcome = service.Classify(20d, false, PronunciationScoreBand.VeryLow);
+
+        Assert.Equal(PronunciationValidityState.Valid, validOutcome.ValidityState);
+        Assert.Equal(PronunciationFeedbackBand.Strong, validOutcome.FeedbackBand);
+        Assert.True(validOutcome.ShouldRenderScore);
+
+        Assert.Equal(PronunciationValidityState.Invalid, invalidOutcome.ValidityState);
+        Assert.Equal(PronunciationFeedbackBand.Unusable, invalidOutcome.FeedbackBand);
+        Assert.False(invalidOutcome.ShouldRenderScore);
+    }
+
     private sealed class StubReferenceAudioSourceService : IReferenceAudioSourceService
     {
         public Task<(byte[] AudioData, string ContentType)?> GetReferenceAudioAsync(

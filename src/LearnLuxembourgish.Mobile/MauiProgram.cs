@@ -76,6 +76,8 @@ public static class MauiProgram
         builder.Services.AddSingleton<LocalPronunciationScoringService>();
         builder.Services.AddSingleton<ReferenceAudioPreparationService>();
         builder.Services.AddSingleton<PronunciationRecordingValidationService>();
+        builder.Services.AddSingleton<PronunciationSemanticPolicyService>();
+        builder.Services.AddSingleton<PronunciationComparisonInputNormalizationService>();
         builder.Services.AddSingleton<MicrophonePermissionGuidanceService>();
         builder.Services.AddSingleton<PronunciationComparisonOrchestrator>();
         builder.Services.AddSingleton<IReferenceAudioCacheService, ReferenceAudioCacheService>();
