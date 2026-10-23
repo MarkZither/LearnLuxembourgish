@@ -99,6 +99,24 @@ public sealed record PronunciationComparisonOutcome(
     };
 }
 
+public sealed record PronunciationAttemptHistoryEntry(
+    string AttemptId,
+    string PromptId,
+    string PromptText,
+    int AttemptNumber,
+    DateTimeOffset RecordedAtUtc,
+    PronunciationComparisonOutcome Outcome,
+    byte[]? ReferenceAudioData,
+    byte[]? LearnerAudioData);
+
+public sealed record PronunciationReplaySession(
+    string PromptId,
+    string ReferenceAudioDataUrl,
+    string LearnerAudioDataUrl,
+    int AttemptCount,
+    bool CanReplayReference,
+    bool CanReplayAttempt);
+
 public sealed record PronunciationRecordingValidationResult(
     bool IsValid,
     string? ErrorCode,

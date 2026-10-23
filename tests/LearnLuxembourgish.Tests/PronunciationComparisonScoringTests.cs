@@ -83,6 +83,45 @@ public class PronunciationComparisonScoringTests
         Assert.False(invalidOutcome.ShouldRenderScore);
     }
 
+    [Fact]
+    public void PronunciationAttemptHistoryService_KeepsIndependentRetryOutcomes()
+    {
+        var service = new PronunciationAttemptHistoryService();
+
+        var first = service.RecordAttempt(
+            "prompt-1",
+            "Moien",
+            new PronunciationComparisonOutcome("prompt-1", 82d, "Strong", true, null, PronunciationScoreBand.Strong));
+
+        var second = service.RecordAttempt(
+            "prompt-1",
+            "Moien",
+            new PronunciationComparisonOutcome("prompt-1", 0d, "Retry", false, "TooShort", PronunciationScoreBand.VeryLow));
+
+        Assert.Equal(2, service.Attempts.Count);
+        Assert.True(service.Attempts[0].Outcome.IsValid);
+        Assert.False(service.Attempts[1].Outcome.IsValid);
+        Assert.Equal(first.AttemptId, service.Attempts[0].AttemptId);
+        Assert.Equal(second.AttemptId, service.Attempts[1].AttemptId);
+        Assert.Equal(2, service.GetLatestAttempt("prompt-1")?.AttemptNumber);
+    }
+
+    [Fact]
+    public void PronunciationReplayService_BuildsPlaybackMetadataForReferenceAndAttempt()
+    {
+        var service = new PronunciationReplayService();
+        var reference = GenerateTone(220d, 0.6d, 16000, 12000);
+        var learner = GenerateTone(210d, 0.7d, 16000, 9000);
+
+        var replaySession = service.CreateReplaySession("prompt-1", reference, learner, 2);
+
+        Assert.True(replaySession.CanReplayReference);
+        Assert.True(replaySession.CanReplayAttempt);
+        Assert.Equal(2, replaySession.AttemptCount);
+        Assert.Contains("data:audio/wav;base64,", replaySession.ReferenceAudioDataUrl, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("data:audio/wav;base64,", replaySession.LearnerAudioDataUrl, StringComparison.OrdinalIgnoreCase);
+    }
+
     private sealed class StubReferenceAudioSourceService : IReferenceAudioSourceService
     {
         public Task<(byte[] AudioData, string ContentType)?> GetReferenceAudioAsync(

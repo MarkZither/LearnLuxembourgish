@@ -2,6 +2,8 @@
 @using LearnLuxembourgish.Shared.Models
 @using LearnLuxembourgish.Shared.Services
 @inject IPronunciationComparisonService PronunciationComparisonService
+@inject PronunciationAttemptHistoryService PronunciationAttemptHistoryService
+@inject PronunciationReplayService PronunciationReplayService
 
 <PageTitle>Compare My Pronunciation</PageTitle>
 
@@ -21,8 +23,11 @@
             </div>
 
             <div class="d-flex flex-wrap gap-2 mb-3">
-                <button type="button" class="btn btn-primary" @onclick="PlayReferenceAsync" disabled="@IsComparing">
-                    Play reference
+                <button type="button" class="btn btn-primary" @onclick="ReplayReferenceAsync" disabled="@IsComparing">
+                    Replay reference
+                </button>
+                <button type="button" class="btn btn-outline-info" @onclick="ReplayAttemptAsync" disabled="@IsComparing || (!HasRecording && ReplaySession is null)">
+                    Replay attempt
                 </button>
                 <button type="button" class="btn @(IsRecording ? "btn-danger" : "btn-outline-primary")" @onclick="ToggleRecording">
                     @(IsRecording ? "Stop recording" : "Record attempt")
@@ -30,7 +35,10 @@
                 <button type="button" class="btn btn-success" @onclick="SubmitAsync" disabled="@IsComparing || !HasRecording">
                     @(IsComparing ? "Comparing..." : "Submit attempt")
                 </button>
-                <button type="button" class="btn btn-outline-secondary" @onclick="ResetState">
+                <button type="button" class="btn btn-outline-secondary" @onclick="TryAgainAsync">
+                    Try again
+                </button>
+                <button type="button" class="btn btn-link text-muted" @onclick="ResetState">
                     Cancel
                 </button>
             </div>
@@ -85,6 +93,24 @@
                     }
                 </div>
             }
+
+            @if (PronunciationAttemptHistoryService.Attempts.Count > 0)
+            {
+                <div class="mt-4">
+                    <h5 class="mb-2">Attempt history</h5>
+                    <ul class="list-group">
+                        @foreach (var attempt in PronunciationAttemptHistoryService.Attempts.TakeLast(5))
+                        {
+                            <li class="list-group-item d-flex justify-content-between align-items-center">
+                                <span>Attempt @attempt.AttemptNumber</span>
+                                <span class="badge rounded-pill @(attempt.Outcome.IsValid ? "bg-success" : "bg-warning text-dark")">
+                                    @(attempt.Outcome.IsValid ? "Valid" : "Retry")
+                                </span>
+                            </li>
+                        }
+                    </ul>
+                </div>
+            }
         </div>
     </div>
 </div>
@@ -99,14 +125,39 @@
     private string? AttemptAudioDataUrl { get; set; }
     private bool HasRecording => _learnerAudio.Length > 0;
     private PronunciationComparisonOutcome? LastOutcome { get; set; }
+    private PronunciationReplaySession? ReplaySession { get; set; }
 
     private byte[] _referenceAudio = CreateReferenceTone(220d, 0.9d, 16000, 12000);
     private byte[] _learnerAudio = Array.Empty<byte>();
 
-    private async Task PlayReferenceAsync()
+    private async Task ReplayReferenceAsync()
     {
-        ReferenceAudioDataUrl = BuildAudioDataUrl(_referenceAudio, "wav");
+        ReferenceAudioDataUrl = ReplaySession?.ReferenceAudioDataUrl ?? BuildAudioDataUrl(_referenceAudio, "wav");
         StatusMessage = "Playing the reference audio.";
+        ResultIsError = false;
+        await Task.CompletedTask;
+    }
+
+    private async Task ReplayAttemptAsync()
+    {
+        if (ReplaySession is not null && ReplaySession.CanReplayAttempt)
+        {
+            AttemptAudioDataUrl = ReplaySession.LearnerAudioDataUrl;
+            StatusMessage = "Playing your last attempt.";
+            ResultIsError = false;
+            await Task.CompletedTask;
+            return;
+        }
+
+        if (!HasRecording)
+        {
+            StatusMessage = "No recording is available to replay yet.";
+            ResultIsError = true;
+            return;
+        }
+
+        AttemptAudioDataUrl = BuildAudioDataUrl(_learnerAudio, "wav");
+        StatusMessage = "Playing your latest attempt.";
         ResultIsError = false;
         await Task.CompletedTask;
     }
@@ -153,12 +204,43 @@
                 referenceStream,
                 learnerStream));
 
+        var attempt = PronunciationAttemptHistoryService.RecordAttempt(
+            outcome.PromptId,
+            PromptText,
+            outcome,
+            _referenceAudio,
+            _learnerAudio);
+
+        ReplaySession = PronunciationReplayService.CreateReplaySession(
+            attempt.PromptId,
+            attempt.ReferenceAudioData,
+            attempt.LearnerAudioData,
+            PronunciationAttemptHistoryService.GetAttempts(attempt.PromptId).Count);
+
+        ReferenceAudioDataUrl = ReplaySession.ReferenceAudioDataUrl;
+        AttemptAudioDataUrl = ReplaySession.LearnerAudioDataUrl;
         LastOutcome = outcome;
         IsComparing = false;
         StatusMessage = outcome.IsValid
             ? "Your pronunciation result is ready."
             : "The recording needs another try. Try a clearer and steadier attempt.";
         ResultIsError = !outcome.IsValid;
+    }
+
+    private void TryAgainAsync()
+    {
+        IsRecording = false;
+        IsComparing = false;
+        StatusMessage = "New attempt ready. Record a clearer take when you are ready.";
+        ResultIsError = false;
+        _learnerAudio = Array.Empty<byte>();
+        AttemptAudioDataUrl = null;
+        ReplaySession = PronunciationReplayService.CreateReplaySession(
+            "prompt-local-comparison",
+            _referenceAudio,
+            _learnerAudio,
+            PronunciationAttemptHistoryService.GetAttempts("prompt-local-comparison").Count);
+        LastOutcome = null;
     }
 
     private void ResetState()
@@ -170,6 +252,7 @@
         _learnerAudio = Array.Empty<byte>();
         AttemptAudioDataUrl = null;
         LastOutcome = null;
+        ReplaySession = null;
     }
 
     private static string BuildAudioDataUrl(byte[] audio, string format)

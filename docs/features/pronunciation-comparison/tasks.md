@@ -77,19 +77,19 @@
 ## Phase 6: User Story 3 (P3) - Retry and Replay for Improvement
 
 ### Models
-- [ ] Add in-session attempt history and playback metadata models for multiple retries per prompt in src/LearnLuxembourgish.Shared/Models/PronunciationComparisonModels.cs
+- [x] Add in-session attempt history and playback metadata models for multiple retries per prompt in src/LearnLuxembourgish.Shared/Models/PronunciationComparisonModels.cs
 
 ### Services
-- [ ] Implement in-session attempt history service to append isolated outcomes for each retry in src/LearnLuxembourgish.Shared/Services/PronunciationAttemptHistoryService.cs
-- [ ] [P] Implement replay coordination for reference and learner attempt audio sources in src/LearnLuxembourgish.Shared/Services/PronunciationReplayService.cs
+- [x] Implement in-session attempt history service to append isolated outcomes for each retry in src/LearnLuxembourgish.Shared/Services/PronunciationAttemptHistoryService.cs
+- [x] [P] Implement replay coordination for reference and learner attempt audio sources in src/LearnLuxembourgish.Shared/Services/PronunciationReplayService.cs
 
 ### Endpoints
-- [ ] Add replay reference, replay attempt, and try again actions to shared pronunciation comparison UI in src/LearnLuxembourgish.Shared/Components/Pages/PronunciationComparison.razor
-- [ ] Implement new-attempt reset behavior that preserves history and starts a clean recording cycle in src/LearnLuxembourgish.Shared/Components/Pages/PronunciationComparison.razor
+- [x] Add replay reference, replay attempt, and try again actions to shared pronunciation comparison UI in src/LearnLuxembourgish.Shared/Components/Pages/PronunciationComparison.razor
+- [x] Implement new-attempt reset behavior that preserves history and starts a clean recording cycle in src/LearnLuxembourgish.Shared/Components/Pages/PronunciationComparison.razor
 
 ### Integration
-- [ ] Integrate retry loop with history tracking so each attempt returns an independent valid or invalid outcome in src/LearnLuxembourgish.Shared/Components/Pages/PronunciationComparison.razor and src/LearnLuxembourgish.Shared/Services/PronunciationAttemptHistoryService.cs
-- [ ] Ensure replay controls bind to client-specific audio playback capabilities in src/LearnLuxembourgish.Mobile/Components/Pages/PronunciationComparisonPage.razor and src/LearnLuxembourgish.Web/Components/Pages/PronunciationComparisonPage.razor
+- [x] Integrate retry loop with history tracking so each attempt returns an independent valid or invalid outcome in src/LearnLuxembourgish.Shared/Components/Pages/PronunciationComparison.razor and src/LearnLuxembourgish.Shared/Services/PronunciationAttemptHistoryService.cs
+- [x] Ensure replay controls bind to client-specific audio playback capabilities in src/LearnLuxembourgish.Mobile/Components/Pages/PronunciationComparisonPage.razor and src/LearnLuxembourgish.Web/Components/Pages/PronunciationComparisonPage.razor
 
 ## Phase 7: Polish and Cross-Cutting Concerns
 
