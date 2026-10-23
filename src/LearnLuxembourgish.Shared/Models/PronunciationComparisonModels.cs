@@ -59,10 +59,10 @@ public static class PronunciationFeedbackCatalog
 {
     public static string GetFeedbackText(PronunciationScoreBand band) => band switch
     {
-        PronunciationScoreBand.Strong => "Strong pronunciation pattern. Keep the rhythm and clarity consistent.",
-        PronunciationScoreBand.Medium => "You are close. Try to match the timing and clarity of the reference more closely.",
-        PronunciationScoreBand.Low => "The pronunciation is close but still a bit uneven. Try a cleaner and steadier attempt.",
-        _ => "The recording was not strong enough to score. Please try a clearer attempt."
+        PronunciationScoreBand.Strong => "This is a strong overall match. Keep the pacing, rhythm, and clarity steady for repeatable results.",
+        PronunciationScoreBand.Medium => "This is a close attempt. Try a slightly clearer and more even delivery with a steady pace.",
+        PronunciationScoreBand.Low => "This attempt is developing. Try a calmer and clearer take with more even pacing.",
+        _ => "This attempt needs a clearer take. Please record again with a steady pace and a natural speaking voice."
     };
 }
 

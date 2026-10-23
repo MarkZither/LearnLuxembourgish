@@ -93,7 +93,7 @@
 
 ## Phase 7: Polish and Cross-Cutting Concerns
 
-- [ ] Refine learner-facing feedback wording to avoid phoneme-level or native-equivalence claims in src/LearnLuxembourgish.Shared/Components/Pages/PronunciationComparison.razor
-- [ ] Add structured comparison lifecycle logging for preparation failure, cancellation, permission failure, and device-resource failure paths in src/LearnLuxembourgish.Shared/Services/PronunciationComparisonOrchestrator.cs
-- [ ] Document Mobile and Web pronunciation comparison flow, limits, and local-only processing behavior in docs/PronunciationComparision.md
-- [ ] Document known phase-one risks of D'Sproochmaschinn reference audio and migration path to curated human reference audio in docs/features/pronunciation-comparison/spec.md and docs/PronunciationComparision.md
+- [x] Refine learner-facing feedback wording to avoid phoneme-level or native-equivalence claims in src/LearnLuxembourgish.Shared/Components/Pages/PronunciationComparison.razor
+- [x] Add structured comparison lifecycle logging for preparation failure, cancellation, permission failure, and device-resource failure paths in src/LearnLuxembourgish.Shared/Services/PronunciationComparisonOrchestrator.cs
+- [x] Document Mobile and Web pronunciation comparison flow, limits, and local-only processing behavior in docs/PronunciationComparision.md
+- [x] Document known phase-one risks of D'Sproochmaschinn reference audio and migration path to curated human reference audio in docs/features/pronunciation-comparison/spec.md and docs/PronunciationComparision.md
