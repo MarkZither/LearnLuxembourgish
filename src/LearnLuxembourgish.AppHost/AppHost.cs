@@ -44,9 +44,7 @@ var web = builder.AddProject<Projects.LearnLuxembourgish_Web>("web")
     .WithEnvironment("AzureAd__TenantId", azureAdTenantId)
     .WithEnvironment("AzureAd__ClientId", azureAdClientId);
 
-// Configure CORS AllowedOrigins dynamically based on Web's endpoints.
-// The https entry is only added when the web project actually exposes one
-// (WithExternalHttpEndpoints reads launchSettings; some profiles are http-only).
+// Configure CORS origins from the Web resource's published endpoints.
 api.WithEnvironment(context =>
 {
     context.EnvironmentVariables["AllowedOrigins__0"] = web.GetEndpoint("http").Property(EndpointProperty.Url);
@@ -55,7 +53,9 @@ api.WithEnvironment(context =>
         string.Equals(a.Name, "https", StringComparison.OrdinalIgnoreCase));
 
     if (hasHttps)
+    {
         context.EnvironmentVariables["AllowedOrigins__1"] = web.GetEndpoint("https").Property(EndpointProperty.Url);
+    }
 });
 
 builder.Build().Run();

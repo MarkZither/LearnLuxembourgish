@@ -1,9 +1,11 @@
 using LearnLuxembourgish.Web;
 using LearnLuxembourgish.Web.Components;
+using LearnLuxembourgish.Web.Services;
 using LearnLuxembourgish.Shared.Services;
 using LearnLuxembourgish.Shared.Http;
 using Microsoft.Extensions.Logging;
 using MudBlazor.Services;
+using LearnLuxembourgish.Shared.Models;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
@@ -19,7 +21,7 @@ builder.Services.AddMudServices();
 builder.Services.AddCascadingAuthenticationState();
 
 // Register server-side token storage (scoped = per Blazor circuit/SignalR connection)
-builder.Services.AddScoped<TokenProvider>();
+builder.Services.AddScoped<LearnLuxembourgish.Shared.Services.TokenProvider>();
 
 // Per-circuit user settings (grammar provider, Mistral API key from UI)
 builder.Services.AddScoped<LearnLuxembourgish.Shared.Services.UserSettingsService>();
@@ -36,13 +38,34 @@ builder.Services.AddHttpClient("api", client =>
 builder.Services.AddScoped<ApiClient>(sp =>
 {
     var httpClient = sp.GetRequiredService<IHttpClientFactory>().CreateClient("api");
-    var tokenProvider = sp.GetRequiredService<TokenProvider>();
+    var tokenProvider = sp.GetRequiredService<LearnLuxembourgish.Shared.Services.TokenProvider>();
     var logger = sp.GetRequiredService<ILogger<ApiClient>>();
     return new ApiClient(httpClient, tokenProvider, logger);
 });
 
 // sproochmaschinn.lu TTS client (called from the web tier, not the API server)
 builder.Services.AddHttpClient<ISproochmaschinnService, SproochmaschinnService>();
+
+builder.Services.Configure<PronunciationComparisonOptions>(
+    builder.Configuration.GetSection(PronunciationComparisonOptions.SectionName));
+
+builder.Services.AddSingleton<AudioPreprocessingService>();
+builder.Services.AddSingleton<LocalPronunciationScoringService>();
+builder.Services.AddSingleton<ReferenceAudioPreparationService>();
+builder.Services.AddSingleton<PronunciationRecordingValidationService>();
+builder.Services.AddSingleton<PronunciationSemanticPolicyService>();
+builder.Services.AddSingleton<PronunciationComparisonInputNormalizationService>();
+builder.Services.AddSingleton<MicrophonePermissionGuidanceService>();
+builder.Services.AddScoped<PronunciationAttemptHistoryService>();
+builder.Services.AddScoped<PronunciationReplayService>();
+builder.Services.AddScoped<PronunciationComparisonOrchestrator>();
+builder.Services.AddSingleton<IReferenceAudioCacheService, ReferenceAudioCacheService>();
+builder.Services.AddSingleton<IReferenceAudioSourceService, DSproochmaschinnReferenceAudioSourceService>();
+builder.Services.AddScoped<IPronunciationComparisonService, PronunciationComparisonService>();
+
+builder.Services.AddScoped<WebRecordingCaptureService>();
+builder.Services.AddScoped<IRecordingCaptureService>(sp => sp.GetRequiredService<WebRecordingCaptureService>());
+builder.Services.AddScoped<IMicrophonePermissionService>(sp => sp.GetRequiredService<WebRecordingCaptureService>());
 
 var app = builder.Build();
 
@@ -65,3 +88,5 @@ app.MapRazorComponents<App>()
     .AddAdditionalAssemblies(typeof(LearnLuxembourgish.Shared.Components.Pages.Translate).Assembly);
 
 app.Run();
+
+public partial class Program;

@@ -1,0 +1,493 @@
+@using System.Text
+@using LearnLuxembourgish.Shared.Models
+@using LearnLuxembourgish.Shared.Services
+@implements IAsyncDisposable
+@inject IPronunciationComparisonService PronunciationComparisonService
+@inject PronunciationAttemptHistoryService PronunciationAttemptHistoryService
+@inject PronunciationReplayService PronunciationReplayService
+@inject IRecordingCaptureService RecordingCaptureService
+@inject ReferenceAudioPreparationService ReferenceAudioPreparationService
+
+<PageTitle>Compare My Pronunciation</PageTitle>
+
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <h1 class="mb-1">Compare My Pronunciation</h1>
+            <p class="text-muted mb-0">Record a prompt and compare your attempt with the local reference audio.</p>
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+            <div class="mb-3">
+                <label class="form-label fw-bold">Prompt</label>
+                <input class="form-control" @bind="PromptText" @bind:event="oninput" placeholder="Type the prompt text" disabled="@(IsRecording || IsComparing)" />
+            </div>
+
+            <div class="d-flex flex-wrap gap-2 mb-3">
+                <button type="button" class="btn btn-primary" @onclick="ReplayReferenceAsync" disabled="@IsComparing">
+                    Replay reference
+                </button>
+                <button type="button" class="btn btn-outline-info" @onclick="ReplayAttemptAsync" disabled="@(IsComparing || (!HasRecording && ReplaySession is null))">
+                    Replay attempt
+                </button>
+                <button type="button" class="btn @(IsRecording ? "btn-danger" : "btn-outline-primary")" @onclick="ToggleRecordingAsync" disabled="@IsComparing">
+                    @(IsRecording ? "Stop recording" : "Record attempt")
+                </button>
+                <button type="button" class="btn btn-success" @onclick="SubmitAsync" disabled="@(IsComparing || !HasRecording)">
+                    @(IsComparing ? "Comparing..." : "Submit attempt")
+                </button>
+                <button type="button" class="btn btn-outline-secondary" @onclick="TryAgainAsync" disabled="@IsComparing">
+                    Try again
+                </button>
+                <button type="button" class="btn btn-link text-muted" @onclick="ResetStateAsync">
+                    Cancel
+                </button>
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(StatusMessage))
+            {
+                <div class="alert @(ResultIsError ? "alert-warning" : "alert-info") mb-3">@StatusMessage</div>
+            }
+
+            @if (!string.IsNullOrWhiteSpace(ReferenceAudioDataUrl))
+            {
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Reference audio</label>
+                    <audio controls src="@ReferenceAudioDataUrl" class="w-100"></audio>
+                </div>
+            }
+
+            @if (!string.IsNullOrWhiteSpace(AttemptAudioDataUrl))
+            {
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Your recording</label>
+                    <audio controls src="@AttemptAudioDataUrl" class="w-100"></audio>
+                </div>
+            }
+
+            @if (LastOutcome is not null)
+            {
+                <div class="border rounded p-3 bg-light">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h5 class="mb-0">Result</h5>
+                        <span class="badge rounded-pill @(LastOutcome.ValidityState == PronunciationValidityState.Valid ? "bg-success" : "bg-warning text-dark")">
+                            @LastOutcome.ScoreLabel
+                        </span>
+                    </div>
+
+                    <div class="mb-2">
+                        <strong>Validity:</strong> @LastOutcome.ValidityState
+                        <span class="text-muted ms-2">(@LastOutcome.FeedbackBand)</span>
+                    </div>
+
+                    @if (LastOutcome.ShouldRenderScore)
+                    {
+                        <div class="mb-2">
+                            <strong>Score:</strong> @Math.Round(LastOutcome.OverallScore, 1) / 100
+                        </div>
+
+                        <div class="mb-0">@LastOutcome.Feedback</div>
+                    }
+                    else
+                    {
+                        <div class="mb-0">@LastOutcome.Feedback</div>
+                        @if (!string.IsNullOrWhiteSpace(LastOutcome.GuidanceMessage))
+                        {
+                            <div class="text-muted small mt-1">@LastOutcome.GuidanceMessage</div>
+                        }
+                        <div class="mt-2">
+                            <button type="button" class="btn btn-sm btn-outline-warning" @onclick="TryAgainAsync">
+                                Try again with a new recording
+                            </button>
+                        </div>
+                    }
+                </div>
+            }
+
+            @if (PronunciationAttemptHistoryService.Attempts.Count > 0)
+            {
+                <div class="mt-4">
+                    <h5 class="mb-2">Attempt history</h5>
+                    <ul class="list-group">
+                        @foreach (var attempt in PronunciationAttemptHistoryService.Attempts.TakeLast(5))
+                        {
+                            <li class="list-group-item d-flex justify-content-between align-items-center">
+                                <span>Attempt @attempt.AttemptNumber</span>
+                                <span class="badge rounded-pill @(attempt.Outcome.IsValid ? "bg-success" : "bg-warning text-dark")">
+                                    @(attempt.Outcome.IsValid ? "Valid" : "Retry")
+                                </span>
+                            </li>
+                        }
+                    </ul>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private string _promptText = "Moien";
+    private string PromptText
+    {
+        get => _promptText;
+        set
+        {
+            if (string.Equals(_promptText, value, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _promptText = value ?? string.Empty;
+            ClearPromptBoundState();
+        }
+    }
+
+    private bool IsRecording { get; set; }
+    private bool IsComparing { get; set; }
+    private bool ResultIsError { get; set; }
+    private string? StatusMessage { get; set; }
+    private string? ReferenceAudioDataUrl { get; set; }
+    private string? AttemptAudioDataUrl { get; set; }
+    private bool HasRecording => _learnerAudio.Length > 0;
+    private PronunciationComparisonOutcome? LastOutcome { get; set; }
+    private PronunciationReplaySession? ReplaySession { get; set; }
+
+    private byte[] _referenceAudio = Array.Empty<byte>();
+    private byte[] _learnerAudio = Array.Empty<byte>();
+    private CancellationTokenSource? _compareCts;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadReferenceAudioAsync();
+    }
+
+    private async Task LoadReferenceAudioAsync(CancellationToken cancellationToken = default)
+    {
+        var requestedPromptText = PromptText.Trim();
+        var result = await ReferenceAudioPreparationService.PrepareAsync(
+            new PronunciationComparisonRequest("prompt-local-comparison", requestedPromptText, null, null),
+            cancellationToken);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (!string.Equals(PromptText.Trim(), requestedPromptText, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _referenceAudio = result.IsReady ? result.AudioData! : Array.Empty<byte>();
+        ReferenceAudioDataUrl = null;
+        ReplaySession = null;
+
+        if (!result.IsReady)
+        {
+            StatusMessage = result.Message;
+            ResultIsError = true;
+        }
+    }
+
+    private async Task ReplayReferenceAsync()
+    {
+        if (_referenceAudio.Length == 0)
+        {
+            await LoadReferenceAudioAsync();
+        }
+
+        if (_referenceAudio.Length == 0)
+        {
+            return;
+        }
+
+        ReferenceAudioDataUrl = BuildAudioDataUrl(_referenceAudio, "wav");
+        StatusMessage = "Playing the reference audio.";
+        ResultIsError = false;
+    }
+
+    private async Task ReplayAttemptAsync()
+    {
+        if (ReplaySession is not null && ReplaySession.CanReplayAttempt)
+        {
+            AttemptAudioDataUrl = ReplaySession.LearnerAudioDataUrl;
+            StatusMessage = "Playing your last attempt.";
+            ResultIsError = false;
+            await Task.CompletedTask;
+            return;
+        }
+
+        if (!HasRecording)
+        {
+            StatusMessage = "No recording is available to replay yet.";
+            ResultIsError = true;
+            return;
+        }
+
+        AttemptAudioDataUrl = BuildAudioDataUrl(_learnerAudio, "wav");
+        StatusMessage = "Playing your latest attempt.";
+        ResultIsError = false;
+        await Task.CompletedTask;
+    }
+
+    private async Task ToggleRecordingAsync()
+    {
+        if (!IsRecording)
+        {
+            var started = await RecordingCaptureService.StartRecordingAsync();
+            if (!started)
+            {
+                StatusMessage = "Could not start the microphone. Please check your permissions and try again.";
+                ResultIsError = true;
+                return;
+            }
+
+            IsRecording = true;
+            _learnerAudio = Array.Empty<byte>();
+            AttemptAudioDataUrl = null;
+            ReplaySession = null;
+            LastOutcome = null;
+            StatusMessage = "Recording in progress. Speak clearly and naturally.";
+            ResultIsError = false;
+        }
+        else
+        {
+            var stream = await RecordingCaptureService.StopRecordingAsync();
+            IsRecording = false;
+
+            if (stream is null)
+            {
+                StatusMessage = "No audio was captured. Please try recording again.";
+                ResultIsError = true;
+                return;
+            }
+
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            _learnerAudio = ms.ToArray();
+            AttemptAudioDataUrl = BuildAudioDataUrl(_learnerAudio, "wav");
+            StatusMessage = "Your attempt is ready to compare.";
+            ResultIsError = false;
+        }
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (!HasRecording)
+        {
+            StatusMessage = "No recording was captured. Please record before submitting.";
+            ResultIsError = true;
+            return;
+        }
+
+        IsComparing = true;
+        StatusMessage = "Preparing reference audio...";
+        ResultIsError = false;
+
+        _compareCts?.Cancel();
+        _compareCts?.Dispose();
+        var compareCts = new CancellationTokenSource();
+        _compareCts = compareCts;
+
+        try
+        {
+            await LoadReferenceAudioAsync(compareCts.Token);
+            if (compareCts.IsCancellationRequested || !ReferenceEquals(_compareCts, compareCts))
+            {
+                return;
+            }
+
+            if (_referenceAudio.Length == 0)
+            {
+                LastOutcome = new PronunciationComparisonOutcome(
+                    "prompt-local-comparison",
+                    0d,
+                    "The reference audio is not available right now. Please try again.",
+                    false,
+                    "ReferenceUnavailable",
+                    PronunciationScoreBand.VeryLow,
+                    false,
+                    "Replay or reload the reference audio, then record a new attempt.");
+                ReplaySession = null;
+                ResultIsError = true;
+                return;
+            }
+
+            StatusMessage = "Comparing your pronunciation...";
+
+            using var referenceStream = new MemoryStream(_referenceAudio);
+            using var learnerStream = new MemoryStream(_learnerAudio);
+
+            var outcome = await PronunciationComparisonService.CompareAsync(
+                new PronunciationComparisonRequest(
+                    "prompt-local-comparison",
+                    PromptText,
+                    referenceStream,
+                    learnerStream),
+                compareCts.Token);
+
+            if (compareCts.IsCancellationRequested || !ReferenceEquals(_compareCts, compareCts))
+            {
+                return;
+            }
+
+            var promptId = outcome.PromptId;
+            var replaySession = PronunciationReplayService.CreateReplaySession(
+                promptId,
+                _referenceAudio,
+                _learnerAudio,
+                PronunciationAttemptHistoryService.GetAttempts(promptId).Count + 1);
+
+            var attempt = PronunciationAttemptHistoryService.RecordAttempt(
+                promptId,
+                PromptText,
+                outcome,
+                _referenceAudio,
+                _learnerAudio);
+
+            ReplaySession = replaySession;
+            ReferenceAudioDataUrl = attempt.ReferenceAudioData is { Length: > 0 }
+                ? replaySession.ReferenceAudioDataUrl
+                : null;
+            AttemptAudioDataUrl = attempt.LearnerAudioData is { Length: > 0 }
+                ? replaySession.LearnerAudioDataUrl
+                : null;
+            LastOutcome = outcome;
+            StatusMessage = outcome.ShouldRenderScore
+                ? "Your pronunciation result is ready."
+                : "The recording needs another try. Try a clearer and steadier attempt.";
+            ResultIsError = !outcome.ShouldRenderScore;
+        }
+        catch (OperationCanceledException) when (compareCts.IsCancellationRequested)
+        {
+        }
+        catch (Exception)
+        {
+            if (ReferenceEquals(_compareCts, compareCts) && !compareCts.IsCancellationRequested)
+            {
+                LastOutcome = new PronunciationComparisonOutcome(
+                    "prompt-local-comparison",
+                    0d,
+                    "Comparison could not be completed. Please try again with a clearer recording.",
+                    false,
+                    "DeviceResourceFailure",
+                    PronunciationScoreBand.VeryLow,
+                    false,
+                    "If this continues, replay the reference and record a new attempt.");
+                ReplaySession = null;
+                StatusMessage = "Comparison could not be completed. Please try again.";
+                ResultIsError = true;
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_compareCts, compareCts))
+            {
+                IsComparing = false;
+            }
+        }
+    }
+
+    private void TryAgainAsync()
+    {
+        _compareCts?.Cancel();
+        IsRecording = false;
+        IsComparing = false;
+        StatusMessage = "New attempt ready. Record a clearer take when you are ready.";
+        ResultIsError = false;
+        ClearLearnerAudio();
+        AttemptAudioDataUrl = null;
+        ReplaySession = PronunciationReplayService.CreateReplaySession(
+            "prompt-local-comparison",
+            _referenceAudio,
+            _learnerAudio,
+            PronunciationAttemptHistoryService.GetAttempts("prompt-local-comparison").Count);
+        LastOutcome = null;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _compareCts?.Cancel();
+        if (IsRecording)
+        {
+            try
+            {
+                await RecordingCaptureService.StopRecordingAsync();
+            }
+            catch
+            {
+            }
+        }
+
+        IsRecording = false;
+        ClearLearnerAudio();
+        AttemptAudioDataUrl = null;
+        ReplaySession = null;
+        PronunciationAttemptHistoryService.Clear();
+        _compareCts?.Dispose();
+        _compareCts = null;
+    }
+
+    private void ResetState()
+    {
+        _compareCts?.Cancel();
+        IsRecording = false;
+        IsComparing = false;
+        StatusMessage = "Comparison canceled. Record again when you are ready.";
+        ResultIsError = false;
+        ClearLearnerAudio();
+        PronunciationAttemptHistoryService.Clear();
+        AttemptAudioDataUrl = null;
+        LastOutcome = null;
+        ReplaySession = null;
+    }
+
+    private async Task ResetStateAsync()
+    {
+        _compareCts?.Cancel();
+
+        if (IsRecording)
+        {
+            await RecordingCaptureService.StopRecordingAsync();
+        }
+
+        IsRecording = false;
+        IsComparing = false;
+        StatusMessage = "Comparison canceled. Record again when you are ready.";
+        ResultIsError = false;
+        ClearLearnerAudio();
+        PronunciationAttemptHistoryService.Clear();
+        AttemptAudioDataUrl = null;
+        LastOutcome = null;
+        ReplaySession = null;
+    }
+
+    private static string BuildAudioDataUrl(byte[] audio, string format)
+    {
+        var base64 = Convert.ToBase64String(audio);
+        return $"data:audio/{format};base64,{base64}";
+    }
+
+    private void ClearLearnerAudio()
+    {
+        if (_learnerAudio.Length > 0)
+        {
+            Array.Clear(_learnerAudio);
+        }
+
+        _learnerAudio = Array.Empty<byte>();
+    }
+
+    private void ClearPromptBoundState()
+    {
+        _compareCts?.Cancel();
+        IsComparing = false;
+        StatusMessage = "Prompt changed. Load or replay the new reference before comparing.";
+        ResultIsError = false;
+        _referenceAudio = Array.Empty<byte>();
+        ClearLearnerAudio();
+        ReferenceAudioDataUrl = null;
+        AttemptAudioDataUrl = null;
+        LastOutcome = null;
+        ReplaySession = null;
+    }
+}

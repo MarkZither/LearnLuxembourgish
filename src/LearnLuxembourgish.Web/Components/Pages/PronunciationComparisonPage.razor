@@ -1,0 +1,47 @@
+@page "/pronunciation-comparison"
+@using LearnLuxembourgish.Shared.Components.Pages
+@using LearnLuxembourgish.Shared.Services
+@inject IMicrophonePermissionService MicrophonePermissionService
+@inject MicrophonePermissionGuidanceService MicrophonePermissionGuidanceService
+
+@if (!_permissionChecked)
+{
+    <p class="text-muted">Checking microphone permission...</p>
+}
+else if (!_permissionGranted)
+{
+    <div class="alert alert-warning m-3">
+        <strong>Microphone access required</strong>
+        <p class="mb-0 mt-1">@_guidanceMessage</p>
+        <button class="btn btn-primary mt-2" @onclick="RequestPermissionAsync">Allow microphone access</button>
+    </div>
+}
+else
+{
+    <PronunciationComparison />
+}
+
+@code {
+    private bool _permissionChecked;
+    private bool _permissionGranted;
+    private string _guidanceMessage = string.Empty;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        _permissionGranted = await MicrophonePermissionService.IsPermissionGrantedAsync();
+        _guidanceMessage = MicrophonePermissionGuidanceService.GetGuidanceMessage(_permissionGranted);
+        _permissionChecked = true;
+        StateHasChanged();
+    }
+
+    private async Task RequestPermissionAsync()
+    {
+        _permissionGranted = await MicrophonePermissionService.RequestPermissionAsync();
+        _guidanceMessage = MicrophonePermissionGuidanceService.GetGuidanceMessage(_permissionGranted);
+    }
+}
