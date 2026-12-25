@@ -17,17 +17,24 @@ public sealed class ReferenceAudioCacheService : IReferenceAudioCacheService
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var payload = string.Join("|", promptIdentifier, referenceText, selectedVoice, audioFormatVersion);
+        var payload = string.Join(
+            "|",
+            Normalize(promptIdentifier),
+            Normalize(referenceText),
+            Normalize(selectedVoice),
+            Normalize(audioFormatVersion));
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(payload));
         var key = Convert.ToHexString(hash);
 
         return ValueTask.FromResult(key);
     }
 
+    private static string Normalize(string value) => value.Trim();
+
     public Task<byte[]?> GetAsync(string cacheKey, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(_cache.TryGetValue(cacheKey, out var audioData) ? audioData : null);
+        return Task.FromResult(_cache.TryGetValue(cacheKey, out var audioData) ? audioData.ToArray() : null);
     }
 
     public Task<bool> TryGetAsync(string cacheKey, CancellationToken cancellationToken = default)
@@ -39,7 +46,7 @@ public sealed class ReferenceAudioCacheService : IReferenceAudioCacheService
     public Task SaveAsync(string cacheKey, byte[] audioData, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        _cache[cacheKey] = audioData;
+        _cache[cacheKey] = audioData.ToArray();
         return Task.CompletedTask;
     }
 }

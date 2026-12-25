@@ -1,57 +1,51 @@
 using LearnLuxembourgish.Shared.Services;
 using Microsoft.Extensions.Logging;
+using Microsoft.Maui.ApplicationModel;
 
 namespace LearnLuxembourgish.Mobile.Services;
 
-public sealed class MobileRecordingCaptureService : IRecordingCaptureService, IMicrophonePermissionService
+public sealed class MobileRecordingCaptureService
+    : IRecordingCaptureService, IMicrophonePermissionService, IAsyncDisposable
 {
+    private readonly PlatformRecordingCaptureService _captureService;
     private readonly ILogger<MobileRecordingCaptureService> _logger;
-    private bool _isRecording;
 
-    public MobileRecordingCaptureService(ILogger<MobileRecordingCaptureService> logger)
+    public MobileRecordingCaptureService(
+        PlatformRecordingCaptureService captureService,
+        ILogger<MobileRecordingCaptureService> logger)
     {
+        _captureService = captureService;
         _logger = logger;
     }
 
     public ValueTask<bool> StartRecordingAsync(CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        _isRecording = true;
-        _logger.LogInformation("Mobile microphone recording started.");
-        return ValueTask.FromResult(true);
-    }
+        => _captureService.StartRecordingAsync(cancellationToken);
 
     public ValueTask<Stream?> StopRecordingAsync(CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        _isRecording = false;
-        _logger.LogInformation("Mobile microphone recording stopped.");
-
-        var sample = new byte[]
-        {
-            0x00, 0x00, 0x00, 0x00,
-            0x00, 0x00, 0x00, 0x00
-        };
-
-        return ValueTask.FromResult<Stream?>(new MemoryStream(sample));
-    }
+        => _captureService.StopRecordingAsync(cancellationToken);
 
     public ValueTask<bool> IsRecordingAsync(CancellationToken cancellationToken = default)
+        => _captureService.IsRecordingAsync(cancellationToken);
+
+    public async ValueTask<bool> IsPermissionGrantedAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return ValueTask.FromResult(_isRecording);
+        var status = await Permissions.CheckStatusAsync<Permissions.Microphone>();
+        return status == PermissionStatus.Granted;
     }
 
-    public ValueTask<bool> IsPermissionGrantedAsync(CancellationToken cancellationToken = default)
+    public async ValueTask<bool> RequestPermissionAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return ValueTask.FromResult(true);
+        var status = await Permissions.RequestAsync<Permissions.Microphone>();
+        var granted = status == PermissionStatus.Granted;
+        if (!granted)
+        {
+            _logger.LogWarning("Mobile microphone permission was not granted. State: {PermissionState}", status);
+        }
+
+        return granted;
     }
 
-    public ValueTask<bool> RequestPermissionAsync(CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        _logger.LogInformation("Mobile microphone permission requested.");
-        return ValueTask.FromResult(true);
-    }
+    public ValueTask DisposeAsync() => _captureService.DisposeAsync();
 }

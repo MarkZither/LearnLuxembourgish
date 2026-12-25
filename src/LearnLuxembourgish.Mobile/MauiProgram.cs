@@ -1,5 +1,6 @@
 using LearnLuxembourgish.Mobile.Services;
 using LearnLuxembourgish.Shared.Http;
+using LearnLuxembourgish.Shared.Models;
 using LearnLuxembourgish.Shared.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -72,6 +73,9 @@ public static class MauiProgram
         // sproochmaschinn.lu TTS client (called from the app, not the API server)
         builder.Services.AddHttpClient<ISproochmaschinnService, SproochmaschinnService>();
 
+        builder.Services.Configure<PronunciationComparisonOptions>(
+            builder.Configuration.GetSection(PronunciationComparisonOptions.SectionName));
+
         builder.Services.AddSingleton<AudioPreprocessingService>();
         builder.Services.AddSingleton<LocalPronunciationScoringService>();
         builder.Services.AddSingleton<ReferenceAudioPreparationService>();
@@ -89,6 +93,13 @@ public static class MauiProgram
         builder.Services.AddSingleton<MobileRecordingCaptureService>();
         builder.Services.AddSingleton<IRecordingCaptureService>(sp => sp.GetRequiredService<MobileRecordingCaptureService>());
         builder.Services.AddSingleton<IMicrophonePermissionService>(sp => sp.GetRequiredService<MobileRecordingCaptureService>());
+
+        builder.Services.AddSingleton<PlatformRecordingCaptureService>();
+#if ANDROID
+        builder.Services.AddSingleton<IPlatformAudioCaptureBackend, AndroidAudioCaptureBackend>();
+#elif WINDOWS
+        builder.Services.AddSingleton<IPlatformAudioCaptureBackend, WindowsAudioCaptureBackend>();
+#endif
 
 #if DEBUG
         builder.Services.AddBlazorWebViewDeveloperTools();

@@ -1,11 +1,19 @@
 using LearnLuxembourgish.Shared.Models;
+using System.Threading;
 
 namespace LearnLuxembourgish.Shared.Services;
 
 public sealed class LocalPronunciationScoringService
 {
-    public PronunciationScoringResult Score(byte[] referenceAudio, byte[] learnerAudio)
+    private const int MaximumEnvelopeLength = 512;
+
+    public PronunciationScoringResult Score(
+        byte[] referenceAudio,
+        byte[] learnerAudio,
+        CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         if (referenceAudio is null || learnerAudio is null || referenceAudio.Length == 0 || learnerAudio.Length == 0)
         {
             return Fail(PronunciationScoreBand.VeryLow, "The recording was too quiet or unclear to score. Please try a clearer attempt.");
@@ -14,47 +22,68 @@ public sealed class LocalPronunciationScoringService
         using var referenceStream = new MemoryStream(referenceAudio);
         using var learnerStream = new MemoryStream(learnerAudio);
 
-        var referencePrepared = new AudioPreprocessingService().Preprocess(referenceStream);
-        var learnerPrepared = new AudioPreprocessingService().Preprocess(learnerStream);
+        var audioPreprocessor = new AudioPreprocessingService();
+        var referencePrepared = audioPreprocessor.Preprocess(referenceStream, cancellationToken);
+        var learnerPrepared = audioPreprocessor.Preprocess(learnerStream, cancellationToken);
 
-        var referenceSamples = ToSampleArray(referencePrepared.ProcessedAudio);
-        var learnerSamples = ToSampleArray(learnerPrepared.ProcessedAudio);
+        return ScorePrepared(referencePrepared.ProcessedAudio, learnerPrepared.ProcessedAudio, cancellationToken);
+    }
 
+    internal PronunciationScoringResult ScorePrepared(
+        byte[] referencePcm,
+        byte[] learnerPcm,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (referencePcm is null || learnerPcm is null || referencePcm.Length == 0 || learnerPcm.Length == 0)
+        {
+            return Fail(PronunciationScoreBand.VeryLow, "The recording was too quiet or unclear to score. Please try a clearer attempt.");
+        }
+
+        var referenceSamples = ToSampleArray(referencePcm, cancellationToken);
+        var learnerSamples = ToSampleArray(learnerPcm, cancellationToken);
         if (referenceSamples.Length == 0 || learnerSamples.Length == 0)
         {
             return Fail(PronunciationScoreBand.VeryLow, "The recording was too quiet or unclear to score. Please try a clearer attempt.");
         }
 
-        var similarity = ComputeWaveformSimilarity(referenceSamples, learnerSamples);
+        var similarity = ComputeWaveformSimilarity(referenceSamples, learnerSamples, cancellationToken);
         var score = Math.Clamp(similarity * 100d, 0d, 100d);
         var band = MapBand(score);
-        var isValid = score >= 35d;
 
         return new PronunciationScoringResult(
             score,
-            isValid,
+            true,
             band,
-            isValid ? PronunciationFeedbackCatalog.GetFeedbackText(band) : "The recording was not strong enough to score. Please try a clearer attempt.");
+            PronunciationFeedbackCatalog.GetFeedbackText(band));
     }
 
-    public PronunciationScoringResult Score(Stream referenceAudio, Stream learnerAudio)
+    public PronunciationScoringResult Score(
+        Stream referenceAudio,
+        Stream learnerAudio,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(referenceAudio);
         ArgumentNullException.ThrowIfNull(learnerAudio);
+        cancellationToken.ThrowIfCancellationRequested();
 
         using var referenceMemory = new MemoryStream();
         using var learnerMemory = new MemoryStream();
 
-        referenceAudio.CopyTo(referenceMemory);
-        learnerAudio.CopyTo(learnerMemory);
+        CopyTo(referenceAudio, referenceMemory, cancellationToken);
+        CopyTo(learnerAudio, learnerMemory, cancellationToken);
 
-        return Score(referenceMemory.ToArray(), learnerMemory.ToArray());
+        return Score(referenceMemory.ToArray(), learnerMemory.ToArray(), cancellationToken);
     }
 
-    private static double ComputeWaveformSimilarity(double[] referenceSamples, double[] learnerSamples)
+    private static double ComputeWaveformSimilarity(
+        double[] referenceSamples,
+        double[] learnerSamples,
+        CancellationToken cancellationToken)
     {
-        var referenceEnvelope = BuildAmplitudeEnvelope(referenceSamples);
-        var learnerEnvelope = BuildAmplitudeEnvelope(learnerSamples);
+        var referenceEnvelope = BuildAmplitudeEnvelope(referenceSamples, cancellationToken);
+        var learnerEnvelope = BuildAmplitudeEnvelope(learnerSamples, cancellationToken);
 
         if (referenceEnvelope.Length == 0 || learnerEnvelope.Length == 0)
         {
@@ -62,14 +91,16 @@ public sealed class LocalPronunciationScoringService
         }
 
         var targetLength = Math.Min(referenceEnvelope.Length, learnerEnvelope.Length);
-        var referenceAligned = ResampleToLength(referenceEnvelope, targetLength);
-        var learnerAligned = ResampleToLength(learnerEnvelope, targetLength);
+        var referenceAligned = ResampleToLength(referenceEnvelope, targetLength, cancellationToken);
+        var learnerAligned = ResampleToLength(learnerEnvelope, targetLength, cancellationToken);
 
         var waveformSimilarity = 0d;
         var maxShift = Math.Max(1, (int)(targetLength * 0.10d));
 
         for (var shift = -maxShift; shift <= maxShift; shift++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             var numerator = 0d;
             var referenceEnergy = 0d;
             var learnerEnergy = 0d;
@@ -77,6 +108,8 @@ public sealed class LocalPronunciationScoringService
 
             for (var index = 0; index < targetLength; index++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
+
                 var referenceIndex = index + shift;
                 if (referenceIndex < 0 || referenceIndex >= targetLength)
                 {
@@ -101,103 +134,44 @@ public sealed class LocalPronunciationScoringService
             waveformSimilarity = Math.Max(waveformSimilarity, Math.Max(0d, correlation));
         }
 
-        var frequencySimilarity = ComputeFrequencySimilarity(referenceSamples, learnerSamples);
-        var combinedSimilarity = waveformSimilarity * frequencySimilarity;
-
-        return Math.Clamp(combinedSimilarity, 0d, 1d);
+        return Math.Clamp(waveformSimilarity, 0d, 1d);
     }
 
-    private static double ComputeFrequencySimilarity(double[] referenceSamples, double[] learnerSamples)
-    {
-        var referenceFrequency = EstimateDominantFrequency(referenceSamples);
-        var learnerFrequency = EstimateDominantFrequency(learnerSamples);
-
-        if (referenceFrequency <= 0d || learnerFrequency <= 0d)
-        {
-            return 0.5d;
-        }
-
-        var delta = Math.Abs(referenceFrequency - learnerFrequency);
-        var tolerance = Math.Max(referenceFrequency, learnerFrequency) * 0.75d;
-        if (tolerance <= 0d)
-        {
-            return 1d;
-        }
-
-        return Math.Clamp(1d - (delta / tolerance), 0d, 1d);
-    }
-
-    private static double EstimateDominantFrequency(double[] samples)
-    {
-        if (samples.Length < 2)
-        {
-            return 0d;
-        }
-
-        var zeroCrossings = 0;
-        var previousSample = samples[0];
-
-        for (var index = 1; index < samples.Length; index++)
-        {
-            var currentSample = samples[index];
-            if ((previousSample >= 0d && currentSample < 0d) || (previousSample < 0d && currentSample >= 0d))
-            {
-                zeroCrossings++;
-            }
-
-            previousSample = currentSample;
-        }
-
-        if (zeroCrossings == 0)
-        {
-            return 0d;
-        }
-
-        var durationSeconds = samples.Length / 16000d;
-        if (durationSeconds <= 0d)
-        {
-            return 0d;
-        }
-
-        return (zeroCrossings / 2d) / durationSeconds;
-    }
-
-    private static double[] BuildAmplitudeEnvelope(double[] samples)
+    private static double[] BuildAmplitudeEnvelope(
+        double[] samples,
+        CancellationToken cancellationToken)
     {
         if (samples.Length == 0)
         {
             return Array.Empty<double>();
         }
 
-        var absoluteValues = new double[samples.Length];
-        for (var index = 0; index < samples.Length; index++)
-        {
-            absoluteValues[index] = Math.Abs(samples[index]);
-        }
+        var envelopeLength = Math.Min(MaximumEnvelopeLength, samples.Length);
+        var envelope = new double[envelopeLength];
+        var maxValue = 0d;
 
-        var windowSize = Math.Max(1, samples.Length / 128);
-        var envelope = new double[samples.Length];
-
-        for (var index = 0; index < samples.Length; index++)
+        for (var envelopeIndex = 0; envelopeIndex < envelopeLength; envelopeIndex++)
         {
-            var start = Math.Max(0, index - windowSize / 2);
-            var end = Math.Min(samples.Length, index + (windowSize - windowSize / 2));
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var start = (long)envelopeIndex * samples.Length / envelopeLength;
+            var end = (long)(envelopeIndex + 1) * samples.Length / envelopeLength;
             var sum = 0d;
-            var length = 0;
+            var count = 0;
 
-            for (var offset = start; offset < end; offset++)
+            for (var sampleIndex = (int)start; sampleIndex < end; sampleIndex++)
             {
-                sum += absoluteValues[offset];
-                length++;
+                sum += Math.Abs(samples[sampleIndex]);
+                count++;
             }
 
-            envelope[index] = length == 0 ? 0d : sum / length;
+            envelope[envelopeIndex] = count == 0 ? 0d : sum / count;
+            maxValue = Math.Max(maxValue, envelope[envelopeIndex]);
         }
 
-        var maxValue = envelope.Max();
         if (maxValue <= 0d)
         {
-            return absoluteValues;
+            return envelope;
         }
 
         for (var index = 0; index < envelope.Length; index++)
@@ -208,7 +182,10 @@ public sealed class LocalPronunciationScoringService
         return envelope;
     }
 
-    private static double[] ResampleToLength(double[] samples, int targetLength)
+    private static double[] ResampleToLength(
+        double[] samples,
+        int targetLength,
+        CancellationToken cancellationToken)
     {
         if (samples.Length == targetLength)
         {
@@ -223,6 +200,8 @@ public sealed class LocalPronunciationScoringService
 
         for (var index = 0; index < targetLength; index++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             var sourceIndex = (int)Math.Floor(index * (samples.Length / (double)targetLength));
             sourceIndex = Math.Clamp(sourceIndex, 0, samples.Length - 1);
             result[index] = samples[sourceIndex];
@@ -231,7 +210,7 @@ public sealed class LocalPronunciationScoringService
         return result;
     }
 
-    private static double[] ToSampleArray(byte[] audioData)
+    private static double[] ToSampleArray(byte[] audioData, CancellationToken cancellationToken)
     {
         if (audioData.Length == 0 || audioData.Length % sizeof(short) != 0)
         {
@@ -243,6 +222,7 @@ public sealed class LocalPronunciationScoringService
 
         for (var index = 0; index < sampleCount; index++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             sampleValues[index] = BitConverter.ToInt16(audioData, index * sizeof(short));
         }
 
@@ -272,6 +252,18 @@ public sealed class LocalPronunciationScoringService
     private static PronunciationScoringResult Fail(PronunciationScoreBand band, string feedback)
     {
         return new PronunciationScoringResult(0d, false, band, feedback);
+    }
+
+    private static void CopyTo(Stream source, Stream destination, CancellationToken cancellationToken)
+    {
+        var buffer = new byte[81920];
+        int bytesRead;
+
+        while ((bytesRead = source.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            destination.Write(buffer, 0, bytesRead);
+        }
     }
 }
 

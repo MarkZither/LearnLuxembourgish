@@ -5,6 +5,7 @@ using LearnLuxembourgish.Shared.Services;
 using LearnLuxembourgish.Shared.Http;
 using Microsoft.Extensions.Logging;
 using MudBlazor.Services;
+using LearnLuxembourgish.Shared.Models;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
@@ -45,23 +46,26 @@ builder.Services.AddScoped<ApiClient>(sp =>
 // sproochmaschinn.lu TTS client (called from the web tier, not the API server)
 builder.Services.AddHttpClient<ISproochmaschinnService, SproochmaschinnService>();
 
+builder.Services.Configure<PronunciationComparisonOptions>(
+    builder.Configuration.GetSection(PronunciationComparisonOptions.SectionName));
+
 builder.Services.AddSingleton<AudioPreprocessingService>();
 builder.Services.AddSingleton<LocalPronunciationScoringService>();
 builder.Services.AddSingleton<ReferenceAudioPreparationService>();
 builder.Services.AddSingleton<PronunciationRecordingValidationService>();
 builder.Services.AddSingleton<PronunciationSemanticPolicyService>();
 builder.Services.AddSingleton<PronunciationComparisonInputNormalizationService>();
-builder.Services.AddSingleton<PronunciationAttemptHistoryService>();
-builder.Services.AddSingleton<PronunciationReplayService>();
 builder.Services.AddSingleton<MicrophonePermissionGuidanceService>();
-builder.Services.AddSingleton<PronunciationComparisonOrchestrator>();
+builder.Services.AddScoped<PronunciationAttemptHistoryService>();
+builder.Services.AddScoped<PronunciationReplayService>();
+builder.Services.AddScoped<PronunciationComparisonOrchestrator>();
 builder.Services.AddSingleton<IReferenceAudioCacheService, ReferenceAudioCacheService>();
 builder.Services.AddSingleton<IReferenceAudioSourceService, DSproochmaschinnReferenceAudioSourceService>();
-builder.Services.AddSingleton<IPronunciationComparisonService, PronunciationComparisonService>();
+builder.Services.AddScoped<IPronunciationComparisonService, PronunciationComparisonService>();
 
-builder.Services.AddSingleton<WebRecordingCaptureService>();
-builder.Services.AddSingleton<IRecordingCaptureService>(sp => sp.GetRequiredService<WebRecordingCaptureService>());
-builder.Services.AddSingleton<IMicrophonePermissionService>(sp => sp.GetRequiredService<WebRecordingCaptureService>());
+builder.Services.AddScoped<WebRecordingCaptureService>();
+builder.Services.AddScoped<IRecordingCaptureService>(sp => sp.GetRequiredService<WebRecordingCaptureService>());
+builder.Services.AddScoped<IMicrophonePermissionService>(sp => sp.GetRequiredService<WebRecordingCaptureService>());
 
 var app = builder.Build();
 
@@ -84,3 +88,5 @@ app.MapRazorComponents<App>()
     .AddAdditionalAssemblies(typeof(LearnLuxembourgish.Shared.Components.Pages.Translate).Assembly);
 
 app.Run();
+
+public partial class Program;

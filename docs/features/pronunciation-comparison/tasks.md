@@ -1,4 +1,4 @@
-# Task List: Local Pronunciation Comparison
+# Task List: In-Process Pronunciation Comparison
 
 ## Phase 1: Setup
 
@@ -49,9 +49,9 @@
 - [x] [P] Implement microphone permission state mapping and learner guidance messages for unavailable permission states in src/LearnLuxembourgish.Shared/Services/MicrophonePermissionGuidanceService.cs
 
 ### Endpoints
-- [ ] Add invalid recording feedback states and retry prompts to the shared pronunciation comparison UI in src/LearnLuxembourgish.Shared/Components/Pages/PronunciationComparison.razor
-- [ ] Ensure invalid submission path suppresses normal score rendering and keeps the screen interactive in src/LearnLuxembourgish.Shared/Components/Pages/PronunciationComparison.razor
-- [ ] Add explicit Mobile and Web microphone permission guidance views when recording cannot start in src/LearnLuxembourgish.Mobile/Components/Pages/PronunciationComparisonPage.razor and src/LearnLuxembourgish.Web/Components/Pages/PronunciationComparisonPage.razor
+- [x] Add invalid recording feedback states and retry prompts to the shared pronunciation comparison UI in src/LearnLuxembourgish.Shared/Components/Pages/PronunciationComparison.razor
+- [x] Ensure invalid submission path suppresses normal score rendering and keeps the screen interactive in src/LearnLuxembourgish.Shared/Components/Pages/PronunciationComparison.razor
+- [x] Add explicit Mobile and Web microphone permission guidance views when recording cannot start in src/LearnLuxembourgish.Mobile/Components/Pages/PronunciationComparisonPage.razor and src/LearnLuxembourgish.Web/Components/Pages/PronunciationComparisonPage.razor
 
 ### Integration
 - [x] Integrate validation service into record-to-compare pipeline before scoring execution in src/LearnLuxembourgish.Shared/Services/PronunciationComparisonOrchestrator.cs
@@ -95,5 +95,9 @@
 
 - [x] Refine learner-facing feedback wording to avoid phoneme-level or native-equivalence claims in src/LearnLuxembourgish.Shared/Components/Pages/PronunciationComparison.razor
 - [x] Add structured comparison lifecycle logging for preparation failure, cancellation, permission failure, and device-resource failure paths in src/LearnLuxembourgish.Shared/Services/PronunciationComparisonOrchestrator.cs
-- [x] Document Mobile and Web pronunciation comparison flow, limits, and local-only processing behavior in docs/PronunciationComparision.md
+- [x] Document Mobile and Web pronunciation comparison flow, limits, and in-process processing boundaries in docs/PronunciationComparision.md
 - [x] Document known phase-one risks of D'Sproochmaschinn reference audio and migration path to curated human reference audio in docs/features/pronunciation-comparison/spec.md and docs/PronunciationComparision.md
+- [x] Amend the feature specification and ADR-0006 for approved Interactive Server Web comparison, prompt-only provider access, and bounded in-memory retention in docs/features/pronunciation-comparison/spec.md and docs/architecture/decisions/0006-pronunciation-local-scoring-strategy.md
+- [x] Harden Android and Windows native capture lifecycle for cancellation, stop, buffer, and disposal safety in src/LearnLuxembourgish.Mobile/Platforms/Android/AndroidAudioCaptureBackend.cs, src/LearnLuxembourgish.Mobile/Platforms/Windows/WindowsAudioCaptureBackend.cs, src/LearnLuxembourgish.Shared/Services/PlatformRecordingCaptureService.cs, and tests/LearnLuxembourgish.Tests/PronunciationCaptureLifecycleTests.cs
+- [x] Verify focused and full tests plus Shared, Web, Mobile Windows, and Mobile Android builds, and record the physical-device acceptance limitation in docs/features/pronunciation-comparison/review-log.md and docs/PronunciationComparision.md
+- [x] Update .NET 10, Identity, Aspire, and transitive security packages to patched versions, verify vulnerable-package audits are clean, and rerun builds and tests

@@ -11,6 +11,7 @@ public sealed class DSproochmaschinnReferenceAudioSourceService : IReferenceAudi
 
     public async Task<(byte[] AudioData, string ContentType)?> GetReferenceAudioAsync(
         string referenceId,
+        string referenceText,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(referenceId))
@@ -18,6 +19,11 @@ public sealed class DSproochmaschinnReferenceAudioSourceService : IReferenceAudi
             throw new ArgumentException("A reference identifier is required.", nameof(referenceId));
         }
 
-        return await _sproochmaschinnService.GenerateAudioAsync(referenceId, cancellationToken);
+        if (string.IsNullOrWhiteSpace(referenceText))
+        {
+            throw new ArgumentException("Reference text is required.", nameof(referenceText));
+        }
+
+        return await _sproochmaschinnService.GenerateAudioAsync(referenceText, cancellationToken);
     }
 }

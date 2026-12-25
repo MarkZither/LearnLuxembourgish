@@ -115,7 +115,27 @@ public sealed class PronunciationComparisonOrchestrator
                 semantic.GuidanceMessage);
         }
 
-        var validationResult = _pronunciationRecordingValidationService.Validate(normalizedRequest.LearnerAudio, cancellationToken);
+        AudioCanonicalizationResult learnerCanonical;
+        try
+        {
+            learnerCanonical = _audioPreprocessingService.Canonicalize(normalizedRequest.LearnerAudio, cancellationToken);
+        }
+        catch (PronunciationAudioFormatException ex)
+        {
+            _logger.LogWarning("Pronunciation attempt for prompt {PromptId} used an invalid audio format. Error: {ErrorCode}", normalizedRequest.PromptId, "InvalidAudio");
+            var semantic = _pronunciationSemanticPolicyService.Classify(0d, false, PronunciationScoreBand.VeryLow, "InvalidAudio");
+            return new PronunciationComparisonOutcome(
+                normalizedRequest.PromptId,
+                0,
+                ex.Message,
+                false,
+                "InvalidAudio",
+                PronunciationScoreBand.VeryLow,
+                false,
+                semantic.GuidanceMessage);
+        }
+
+        var validationResult = _pronunciationRecordingValidationService.ValidateCanonical(learnerCanonical, cancellationToken);
         if (!validationResult.IsValid)
         {
             if (IsPermissionFailure(validationResult.ErrorCode))
@@ -156,19 +176,22 @@ public sealed class PronunciationComparisonOrchestrator
                 normalizedRequest.PromptId,
                 normalizedRequest.PromptText,
                 normalizedRequest.ReferenceAudio,
-                normalizedRequest.LearnerAudio);
+                null);
 
-            var referenceBytes = await PrepareReferenceAudioAsync(normalizedRequestForReference, cancellationToken);
-            if (referenceBytes.Length == 0)
+            var preparedReference = await _referenceAudioPreparationService.PrepareAsync(
+                normalizedRequestForReference,
+                cancellationToken);
+            if (!preparedReference.IsReady || preparedReference.AudioData is not { Length: > 0 })
             {
-                _logger.LogWarning("Reference audio preparation failed for prompt {PromptId}. The learner cannot continue without a usable local reference.", normalizedRequest.PromptId);
-                var semantic = _pronunciationSemanticPolicyService.Classify(0d, false, PronunciationScoreBand.VeryLow, "ReferenceUnavailable");
+                var errorCode = preparedReference.ErrorCode ?? "ReferenceUnavailable";
+                _logger.LogWarning("Reference audio preparation failed for prompt {PromptId}. Error code: {ErrorCode}.", normalizedRequest.PromptId, errorCode);
+                var semantic = _pronunciationSemanticPolicyService.Classify(0d, false, PronunciationScoreBand.VeryLow, errorCode);
                 return new PronunciationComparisonOutcome(
                     normalizedRequest.PromptId,
                     0,
-                    "The reference audio is not available right now. Please try again.",
+                    preparedReference.Message,
                     false,
-                    "ReferenceUnavailable",
+                    errorCode,
                     PronunciationScoreBand.VeryLow,
                     false,
                     semantic.GuidanceMessage);
@@ -176,13 +199,14 @@ public sealed class PronunciationComparisonOrchestrator
 
             ProgressChanged?.Invoke(this, new ComparisonProgress("Preprocessing audio", 55d, "Normalizing the learner and reference signals."));
 
-            using var referenceStream = new MemoryStream(referenceBytes);
-            using var learnerStream = normalizedRequest.LearnerAudio;
+            var referenceCanonical = _audioPreprocessingService.Canonicalize(preparedReference.AudioData, cancellationToken);
+            var referencePreprocessed = _audioPreprocessingService.PreprocessCanonical(referenceCanonical, cancellationToken);
+            var learnerPreprocessed = _audioPreprocessingService.PreprocessCanonical(learnerCanonical, cancellationToken);
 
-            var referencePreprocessed = _audioPreprocessingService.Preprocess(referenceStream, cancellationToken);
-            var learnerPreprocessed = _audioPreprocessingService.Preprocess(learnerStream, cancellationToken);
-
-            var scoreResult = _localPronunciationScoringService.Score(referencePreprocessed.ProcessedAudio, learnerPreprocessed.ProcessedAudio);
+            var scoreResult = _localPronunciationScoringService.ScorePrepared(
+                referencePreprocessed.ProcessedAudio,
+                learnerPreprocessed.ProcessedAudio,
+                cancellationToken);
             var valid = scoreResult.IsValid;
             var semanticOutcome = _pronunciationSemanticPolicyService.Classify(
                 scoreResult.OverallScore,

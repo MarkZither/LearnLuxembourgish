@@ -8,11 +8,17 @@ public sealed class PronunciationComparisonOptions
 
     public string ReferenceAudioSource { get; set; } = "DSproochmaschinn";
 
-    public int ReferenceCacheVersion { get; set; } = 1;
+    public int ReferenceCacheVersion { get; set; } = 2;
 
     public double MinRecordingDurationSeconds { get; set; } = 0.75;
 
     public double MaxRecordingDurationSeconds { get; set; } = 12.0;
+
+    public int MaxRecordingBytes { get; set; } = 2 * 1024 * 1024;
+
+    public int MaxAttemptHistoryCount { get; set; } = 5;
+
+    public long MaxAttemptHistoryBytes { get; set; } = 4 * 1024 * 1024;
 
     public double DtwTimingVariationPercent { get; set; } = 25.0;
 

@@ -52,11 +52,11 @@ public sealed class PronunciationSemanticPolicyService
                 "Needs work",
                 PronunciationFeedbackCatalog.GetFeedbackText(PronunciationScoreBand.Low)),
             _ => new PronunciationSemanticClassification(
-                PronunciationValidityState.Invalid,
-                PronunciationFeedbackBand.Unusable,
-                false,
-                "Retry",
-                "This attempt is not scoreable yet. Please try a clearer recording.")
+                PronunciationValidityState.Valid,
+                PronunciationFeedbackBand.Developing,
+                true,
+                "Needs work",
+                PronunciationFeedbackCatalog.GetFeedbackText(PronunciationScoreBand.VeryLow))
         };
     }
 }

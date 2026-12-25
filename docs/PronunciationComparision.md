@@ -1,63 +1,94 @@
-# Local Pronunciation Comparison
+# Pronunciation Comparison
 
 ## Overview
 
-This feature lets learners record a pronunciation attempt for a Luxembourgish prompt, compare it to a local reference, and receive advisory feedback without sending audio to a remote scoring service. The experience is designed to work in both the Mobile and Web clients while preserving the same core semantics across both surfaces.
+The feature lets a learner record a Luxembourgish prompt, compare the attempt with prepared reference audio, and receive advisory similarity feedback. Mobile and Web share the same result semantics, but their processing boundaries differ.
+
+- Mobile capture, preprocessing, replay, and comparison run in the Mobile process.
+- Web capture runs in the browser. The recording is transferred through the authenticated Interactive Server circuit and compared in the Web server process.
+- Neither client calls an external pronunciation or scoring API.
+- D'Sproochmaschinn receives prompt text for reference generation and never receives learner audio.
+- Learner audio is not persisted and is not used for model training by default.
 
 ## User flow
 
-1. The learner sees the prompt and can listen to the reference audio.
-2. The learner records a speaking attempt and the app validates the capture.
-3. The app prepares and normalizes the reference audio from the active client cache or reference source.
-4. The local comparison pipeline measures how closely the learner audio matches the prepared reference under reasonable variation in speaking speed, pitch, and microphone volume.
-5. The result is rendered as a valid or invalid attempt with simple learner-friendly guidance.
-6. The learner can replay the reference or the last attempt and immediately try again without reloading the exercise.
+1. The learner selects a prompt and listens to the reference audio.
+2. The application checks microphone permission and starts platform-specific capture.
+3. Mobile captures mono PCM16 audio through `AudioRecord` on Android or `MediaCapture` on Windows. Web converts browser capture into WAV.
+4. The recording is canonicalized to mono 16 kHz PCM16 WAV.
+5. Recording validation rejects silence, short input, clipping, and unsupported or malformed media before scoring.
+6. The shared in-process scorer compares normalized amplitude envelopes and returns a numeric advisory score and feedback band.
+7. The learner can replay reference or attempt audio and start another attempt within the bounded active session.
 
-## Local-only processing and limits
+## Audio processing contract
 
-- The comparison runs locally in the active client after the reference audio is available.
-- The feature is intentionally advisory and does not claim to measure phoneme-level correctness or native-likeness.
-- Learner-facing feedback is framed as a similarity signal, not as an objective pronunciation verdict.
-- Invalid recordings are rejected before score calculation, including silent, too-short, or clipped captures.
-- A cancelled attempt or a device resource failure returns the experience to a safe, ready state without showing a normal score.
+Supported input is RIFF/WAVE PCM16 audio. The preprocessing service validates container and format metadata, mixes multiple channels to mono, resamples to 16 kHz with linear interpolation, trims silence, and normalizes amplitude.
 
-## Device and permission behavior
+Unsupported encoding, invalid chunk bounds, inconsistent WAV metadata, compressed media, non-PCM16 bit depth, and malformed input are rejected. Compressed formats are not interpreted as raw PCM.
 
-- The app should prompt the learner to allow microphone access when the device or browser does not provide it.
-- If recording fails because the device is unavailable, the application should keep the interface responsive and return retry guidance.
-- If comparison is interrupted or the device cannot complete processing, the app logs the failure and asks the learner to try again.
-- The comparison flow stays local and does not require server-side speech recognition or model inference.
+The phase-one scorer compares normalized amplitude envelopes. It does not use MFCC extraction, dynamic time warping, NWaves, phoneme recognition, speech recognition, or a neural model. Score bands are provisional and are intended as learning feedback rather than an objective pronunciation percentage.
 
-## D'Sproochmaschinn reference risk and future migration path
+## Recording and cancellation
 
-D'Sproochmaschinn is used as the initial phase-one reference source because it is available and practical for local bootstrap work. This comes with a known risk: the generated reference voice may not match a learner's exact pace, speaking style, or vocal quality. That can influence perceived fairness even when the local comparison logic is otherwise sound.
+### Mobile
 
-The product should treat this as a temporary quality constraint, not a product requirement. The current design keeps the scoring contract and result semantics stable by isolating the reference source behind a replaceable abstraction. The migration path is to introduce a curated human-reference library or a curated local audio pack behind the same interface while keeping the same validity rules, score-band semantics, and learner guidance wording.
+- Android uses `AudioRecord` with mono 16 kHz PCM16 capture.
+- Windows uses `MediaCapture` and an in-memory WAV stream.
+- The platform wrapper enforces configured duration and byte limits.
+- Stop and disposal release native capture resources even when the original caller token is canceled.
+- Audio permission is requested and mapped to learner guidance.
 
-## Implementation notes
+Physical microphone acceptance on Android and Windows requires supported hardware. A successful compile validates the platform integration surface but does not prove device permission prompts, driver behavior, or acoustic capture quality.
 
-- The UI does not imply that the score represents an objective native accent match.
-- The reference cache remains local and keyed by prompt identity to avoid repeated retrieval in the same session.
-- Comparison logic uses general acoustic similarity rather than a claim of exact phonetic correctness.
-- Future improvements can swap in a higher-quality reference source without changing the learner-facing result model.
+### Web
+
+- Browser JavaScript owns `MediaRecorder` and releases microphone tracks when recording stops, is canceled, or the circuit session is disposed.
+- The Web recording service copies the browser stream into bounded server memory.
+- The comparison, history, replay, capture, and permission services are scoped to the Interactive Server circuit.
+- The active recording and history are bounded by configured duration, entry count, and byte limits.
+- A circuit disposal or explicit reset clears retained learner audio.
+
+## Privacy and retention
+
+- Mobile learner audio stays in the Mobile process.
+- Web learner audio may leave the browser only for the authenticated Interactive Server circuit used by the learner.
+- Learner audio is kept in memory for the active scope and is not written to the application database or an external provider.
+- Attempt history stores independent retry outcomes but evicts old entries when count or byte limits are reached.
+- Reset and disposal clear retained learner audio.
+- Reference cache data is process-scoped shared material and contains prepared reference audio rather than learner attempts.
+- The external reference provider receives prompt text only.
+
+## Invalid and unavailable recording behavior
+
+The learner receives retry guidance for:
+
+- silent or too-short recordings;
+- heavily clipped recordings;
+- malformed or unsupported WAV input;
+- denied microphone permission;
+- unavailable capture hardware;
+- reference preparation failures;
+- cancellation or resource failures.
+
+Invalid outcomes suppress normal score rendering.
+
+## D'Sproochmaschinn reference risk
+
+D'Sproochmaschinn is practical for phase-one reference generation, but its generated voice can vary in pacing, vocal character, and clarity. The score therefore remains advisory and non-certifying.
+
+The reference source is behind `IReferenceAudioSourceService`. A curated human-reference library can replace the provider without changing the shared scoring result model. That future migration must preserve prompt-only provider requests, cache versioning, semantic policy, and learner retention rules.
+
+## Verification scope
+
+Automated verification covers malformed WAV handling, 22,050 Hz resampling, stereo-to-mono conversion, unsupported formats, noisy speech-like input, history bounds, capture cancellation, and Web circuit lifetime isolation. Mobile platform builds validate Android and Windows compilation. Physical-device microphone behavior remains an environment-specific acceptance step.
 
 ## Related documents
 
-- [docs/features/pronunciation-comparison/spec.md](features/pronunciation-comparison/spec.md)
-- [docs/features/pronunciation-comparison/tasks.md](features/pronunciation-comparison/tasks.md)
-- [docs/architecture/decisions/0006-pronunciation-local-scoring-strategy.md](architecture/decisions/0006-pronunciation-local-scoring-strategy.md)
-- Moderate speaking-speed differences are handled by DTW.
-- Silence and unrelated speech receive poor or invalid results.
-- Repeated identical input gives stable results.
-- Processing completes without noticeable UI blocking.
-- Scoring thresholds are configurable.
-- The UI clearly describes the result as similarity-based feedback.
-- Pronunciation code is isolated behind IPronunciationScorer.
-- No Python, cloud service, LLM or neural model is required.
+- [Feature specification](features/pronunciation-comparison/spec.md)
+- [Tasks](features/pronunciation-comparison/tasks.md)
+- [Architecture decision](architecture/decisions/0006-pronunciation-local-scoring-strategy.md)
 
-
-Out of Scope
-Do not implement during this phase:
+## Out of scope
 
 - Phoneme recognition
 - Word-level forced alignment
@@ -68,29 +99,5 @@ Do not implement during this phase:
 - Automatic correction of individual sounds
 - Teacher-grade pronunciation certification
 - LLM-generated explanations
-- Cloud processing
-These may be considered separately after the acoustic MVP has been tested and calibrated.
-
-
-Implementation Order
-
-1. Add and pin package dependencies.
-2. Implement recording and audio-format conversion.
-3. Implement preprocessing and validation.
-4. Implement MFCC extraction with NWaves.
-5. Implement constrained DTW.
-6. Implement provisional score calibration.
-7. Build the pronunciation scoring service.
-8. Integrate the service into the exercise UI.
-9. Add diagnostics and unit tests.
-10. Test on physical Android devices.
-11. Collect a small calibration dataset.
-12. Adjust thresholds and weighting based on observed results.
-
-### Writing approach
-The handoff separates architecture, scoring, calibration and completion criteria so Copilot can implement it incrementally without drifting into the neural phase. It also marks all score thresholds as provisional, avoiding a misleading claim that acoustic similarity is an objective pronunciation percentage.
-
-
-
-The handoff separates architecture, scoring, calibration and completion criteria so Copilot can implement it incrementally without drifting into the neural phase. It also marks all score thresholds as provisional, avoiding a misleading claim that acoustic similarity is an objective pronunciation percentage.
+- External pronunciation or scoring APIs
 
